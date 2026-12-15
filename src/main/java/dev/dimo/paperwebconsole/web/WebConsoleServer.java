@@ -25,6 +25,9 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
 import org.bukkit.scheduler.BukkitTask;
@@ -40,6 +43,8 @@ public final class WebConsoleServer {
     private final ConsoleBuffer consoleBuffer;
     private final PlayerManagement playerManagement;
     private final ServerHealth health;
+    private final HealthHistory healthHistory;
+    private ScheduledExecutorService historyWorker;
     private BukkitTask healthTask;
     private final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
     private final Map<String, WsConnectContext> webSocketClients = new ConcurrentHashMap<>();
@@ -59,6 +64,7 @@ public final class WebConsoleServer {
         this.consoleBuffer = consoleBuffer;
         this.playerManagement = new PlayerManagement(plugin, clock);
         this.health = new ServerHealth(plugin.getServer(), clock);
+        this.healthHistory = new HealthHistory(clock);
     }
 
     public void start() {
@@ -85,6 +91,10 @@ public final class WebConsoleServer {
             config.routes.get("/api/health", ctx -> {
                 requireSession(ctx);
                 writeJson(ctx, HttpStatus.OK, health.snapshot());
+            });
+            config.routes.get("/api/health/history", ctx -> {
+                requireSession(ctx);
+                writeJson(ctx, HttpStatus.OK, healthHistory.snapshot());
             });
             config.routes.post("/api/auth/login", this::handleLogin);
             config.routes.post("/api/auth/logout", this::handleLogout);
@@ -139,9 +149,26 @@ public final class WebConsoleServer {
             });
         }).start(configuration.bindAddress(), configuration.port());
         healthTask = plugin.getServer().getScheduler().runTaskTimer(plugin, health::sampleTicks, 1L, 40L);
+        // Keep collecting RAM during a tick stall and when no browser is open.
+        historyWorker = Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread worker = new Thread(task, "paper-web-console-health");
+            worker.setDaemon(true);
+            return worker;
+        });
+        historyWorker.scheduleWithFixedDelay(() -> {
+            try {
+                healthHistory.add(health.historyPoint());
+            } catch (RuntimeException exception) {
+                plugin.getLogger().log(Level.WARNING, "Unable to record server health sample.", exception);
+            }
+        }, 0L, HealthHistory.INTERVAL_MILLIS, TimeUnit.MILLISECONDS);
     }
 
     public void stop() {
+        if (historyWorker != null) {
+            historyWorker.shutdownNow();
+            historyWorker = null;
+        }
         if (healthTask != null) {
             healthTask.cancel();
             healthTask = null;

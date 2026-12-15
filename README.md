@@ -31,6 +31,7 @@ It is intentionally narrow:
 - Authenticated Server Health in the status panel: 1-minute TPS, average tick time, player count, process uptime, Java heap and Linux cgroup v2 service RAM.
   The service RAM row uses the process's own cgroup and shows its configured hard cap when available. It does not substitute Java heap or host RAM when unavailable.
   The browser refreshes every five seconds while visible; delayed Paper tick readings are marked stale.
+  Open **View health history** for rolling 30-minute charts of average tick time and service RAM. Sampling continues on the server when the browser is closed. Unavailable samples leave gaps. History is held in memory and starts over after a plugin reload or server restart.
 - PBKDF2 password hashing
 - server-side sessions bound to client IP
 - same-origin checks for non-GET HTTP requests and WebSocket upgrades

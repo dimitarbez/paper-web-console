@@ -70,6 +70,7 @@
                         <div class="rail-row"><dt class="rail-label">Java heap</dt><dd id="healthHeap" class="rail-value">–</dd></div>
                         <div class="rail-row"><dt class="rail-label">Uptime</dt><dd id="healthUptime" class="rail-value">–</dd></div>
                     </dl>
+                    <button id="openHealthHistory" class="secondary-button health-history-open" type="button" aria-haspopup="dialog">View health history</button>
                     <p class="health-note">20 TPS is the usual target. At 20 TPS the server has 50 ms per tick. Java heap is only one part of service RAM.</p>
                 </section>
                 <section class="rail-card">
@@ -160,9 +161,38 @@
         <p id="playerFeedback" class="player-feedback" role="status" aria-atomic="true"></p>
     </dialog>
 
+    <dialog id="healthHistoryDialog" class="player-dialog history-dialog" aria-labelledby="healthHistoryTitle">
+        <header class="player-dialog-header">
+            <div>
+                <h2 id="healthHistoryTitle">Health history</h2>
+                <p class="history-subtitle">Last 30 minutes · sampled every 5 seconds</p>
+            </div>
+            <form method="dialog">
+                <button class="secondary-button" type="submit" autofocus>Close</button>
+            </form>
+        </header>
+        <div class="player-dialog-body history-body">
+            <p id="healthHistoryStatus" class="history-status" role="status">Loading health history…</p>
+            <section class="history-card" aria-labelledby="tickHistoryTitle">
+                <h3 id="tickHistoryTitle">Average tick time</h3>
+                <p class="history-subtitle">The dashed line marks the 50 ms budget at 20 TPS.</p>
+                <svg id="tickChart" class="history-chart tick-chart" viewBox="0 0 560 150" aria-hidden="true"></svg>
+                <p id="tickSummary" class="history-summary">No samples yet.</p>
+            </section>
+            <section class="history-card" aria-labelledby="ramHistoryTitle">
+                <h3 id="ramHistoryTitle">Minecraft service RAM</h3>
+                <p id="ramHistoryHint" class="history-subtitle">Total service memory, not just the Java heap.</p>
+                <svg id="ramChart" class="history-chart ram-chart" viewBox="0 0 560 150" aria-hidden="true"></svg>
+                <p id="ramSummary" class="history-summary">No samples yet.</p>
+            </section>
+            <p class="history-subtitle">Gaps mean data was unavailable. History starts over when the plugin restarts.</p>
+        </div>
+    </dialog>
+
     <div id="toastStack" class="toast-stack" aria-live="polite"></div>
     <script type="module" src="/assets/console.js"></script>
     <script type="module" src="/assets/players.js"></script>
     <script type="module" src="/assets/health.js"></script>
+    <script type="module" src="/assets/health-history.js"></script>
 </body>
 </html>

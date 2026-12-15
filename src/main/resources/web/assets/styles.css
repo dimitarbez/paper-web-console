@@ -985,3 +985,25 @@ body.console-page {
 .health-metrics dd { margin: 0; }
 .health-ram { display: block; width: 100%; height: 0.55rem; margin: 0.2rem 0 0; }
 .health-ram[hidden] { display: none; }
+
+.health-history-open { margin-top: 0.65rem; width: 100%; }
+.history-dialog { width: min(51rem, calc(100% - 1rem)); }
+.history-dialog .history-body { display: grid; gap: 0.75rem; }
+.history-card { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.8rem; background: var(--bg-panel); }
+.history-card h3 { margin: 0 0 0.3rem; font-size: 0.98rem; }
+.history-subtitle, .history-summary, .history-status { font-size: 0.77rem; line-height: 1.5; margin: 0; }
+.history-subtitle { color: var(--text-muted); }
+.history-status { color: var(--text-soft); }
+.history-summary { color: var(--text-soft); }
+.history-chart { display: block; width: 100%; height: auto; margin: 0.15rem 0; color: var(--accent); overflow: visible; }
+.ram-chart { color: var(--success); }
+.history-chart text { fill: var(--text-muted); font: 15px var(--mono); }
+.history-grid { stroke: var(--border-strong); stroke-opacity: 0.65; }
+.history-threshold { stroke: var(--warning); stroke-dasharray: 5 5; }
+.history-series { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.history-point { fill: currentColor; }
+@media (max-width: 550px) {
+    .history-chart text { font-size: 18px; }
+    .history-card { padding: 0.55rem; }
+    .history-dialog h2 { font-size: 1.05rem; }
+}
