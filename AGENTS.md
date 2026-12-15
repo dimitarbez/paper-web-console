@@ -6,6 +6,7 @@ This repository contains a PaperMC plugin that exposes the Minecraft server cons
 
 - stream recent and live console output from `logs/latest.log`
 - allow authenticated admins to send console commands from the web UI
+- manage online players and Paper's whitelist and profile bans from the web UI
 - present the UI as a polished, modern terminal rather than a game-themed dashboard
 - keep the deployment model simple: embedded web server, static assets, single shared admin password, LAN-first security posture
 
@@ -168,6 +169,19 @@ Current HTTP routes:
 - `POST /api/auth/login`
 - `POST /api/auth/logout`
 - `POST /api/setup`
+- `GET /api/players`
+- `POST /api/players`
+
+Both player routes require an active session. The POST also uses the existing same-origin check and accepts an application/json body up to 512 bytes. Player reads and mutations run on Paper's main thread. Online account lookup can complete asynchronously through Paper before the main-thread mutation.
+
+`GET /api/players` accepts optional positive `onlinePage`, `whitelistPage`, and `bansPage` parameters, each defaulting to 1. It returns `onlineMode`, `whitelistEnabled`, and `online`, `whitelist`, and `bans` pages. A page has `page`, `pageCount`, `total`, and up to 25 `items` with `uuid` and optional `name`. Bans are active native profile bans.
+
+`POST /api/players` accepts one of the following and returns `{ "ok": true, "message": "..." }` on success:
+
+- `{ "action": "whitelist-add" | "ban", "name": "MinecraftName" }` with a 1–16 character Minecraft username
+- `{ "action": "whitelist-add" | "ban", "uuid": "..." }` for a currently connected profile
+- `{ "action": "whitelist-remove" | "unban", "uuid": "..." }` for a stored entry
+- `{ "action": "whitelist-set", "enabled": true | false }` for Paper's persisted server whitelist switch
 
 Current WebSocket endpoint:
 

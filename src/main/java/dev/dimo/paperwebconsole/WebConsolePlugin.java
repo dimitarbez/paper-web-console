@@ -145,7 +145,7 @@ public final class WebConsolePlugin extends JavaPlugin {
         );
         logTailer.start();
 
-        webConsoleServer = new WebConsoleServer(this, configuration, authManager, consoleBuffer);
+        webConsoleServer = new WebConsoleServer(this, configuration, authManager, consoleBuffer, clock);
         webConsoleServer.start();
 
         handleConsoleEntry(consoleLineParser.statusEntry("Web console listening on " + currentBaseUrl(), Instant.now(clock)));

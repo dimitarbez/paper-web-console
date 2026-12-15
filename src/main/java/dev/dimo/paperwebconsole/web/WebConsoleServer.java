@@ -20,8 +20,12 @@ import io.javalin.websocket.WsMessageContext;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
 
 public final class WebConsoleServer {
@@ -33,6 +37,7 @@ public final class WebConsoleServer {
     private final PluginConfiguration configuration;
     private final AuthManager authManager;
     private final ConsoleBuffer consoleBuffer;
+    private final PlayerManagement playerManagement;
     private final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
     private final Map<String, WsConnectContext> webSocketClients = new ConcurrentHashMap<>();
 
@@ -42,12 +47,14 @@ public final class WebConsoleServer {
         WebConsolePlugin plugin,
         PluginConfiguration configuration,
         AuthManager authManager,
-        ConsoleBuffer consoleBuffer
+        ConsoleBuffer consoleBuffer,
+        Clock clock
     ) {
         this.plugin = plugin;
         this.configuration = configuration;
         this.authManager = authManager;
         this.consoleBuffer = consoleBuffer;
+        this.playerManagement = new PlayerManagement(plugin, clock);
     }
 
     public void start() {
@@ -74,6 +81,8 @@ public final class WebConsoleServer {
             config.routes.post("/api/auth/login", this::handleLogin);
             config.routes.post("/api/auth/logout", this::handleLogout);
             config.routes.post("/api/setup", this::handleSetup);
+            config.routes.get("/api/players", this::handlePlayers);
+            config.routes.post("/api/players", this::handlePlayerAction);
 
             config.routes.wsBeforeUpgrade("/ws/console", ctx -> {
                 verifySameOrigin(ctx);
@@ -90,7 +99,9 @@ public final class WebConsoleServer {
 
             config.routes.error(404, ctx -> {
                 if (ctx.path().startsWith("/api/")) {
-                    writeJson(ctx, HttpStatus.NOT_FOUND, new BasicResponse(false, "Not found."));
+                    if (ctx.resultInputStream() == null) {
+                        writeJson(ctx, HttpStatus.NOT_FOUND, new BasicResponse(false, "Not found."));
+                    }
                 } else {
                     ctx.redirect("/");
                 }
@@ -122,6 +133,7 @@ public final class WebConsoleServer {
     }
 
     public void stop() {
+        playerManagement.stop();
         disconnectAll("Server stopping.");
         if (app != null) {
             app.stop();
@@ -234,6 +246,65 @@ public final class WebConsoleServer {
             setSessionCookie(ctx, result.session());
         }
         writeJson(ctx, result.statusCode(), new BasicResponse(result.success(), result.message()));
+    }
+
+    private void handlePlayers(Context ctx) {
+        SessionInfo session = requireSession(ctx);
+        int onlinePage = PlayerAction.pageNumber(ctx.queryParam("onlinePage"));
+        int whitelistPage = PlayerAction.pageNumber(ctx.queryParam("whitelistPage"));
+        int bansPage = PlayerAction.pageNumber(ctx.queryParam("bansPage"));
+        writePlayerResponse(ctx, playerManagement.read(playerAuthorization(session, ctx.ip()), onlinePage, whitelistPage, bansPage));
+    }
+
+    private void handlePlayerAction(Context ctx) throws IOException {
+        SessionInfo session = requireSession(ctx);
+        String contentType = ctx.req().getContentType();
+        if (contentType == null || !"application/json".equalsIgnoreCase(contentType.split(";", 2)[0].strip())) {
+            writeJson(ctx, HttpStatus.UNSUPPORTED_MEDIA_TYPE, new BasicResponse(false, "Send an application/json body."));
+            return;
+        }
+        if (ctx.req().getContentLengthLong() > PlayerAction.MAX_BODY_BYTES) {
+            writeJson(ctx, HttpStatus.CONTENT_TOO_LARGE, new BasicResponse(false, "Player request is too large."));
+            return;
+        }
+        byte[] body = ctx.req().getInputStream().readNBytes(PlayerAction.MAX_BODY_BYTES + 1);
+        if (body.length > PlayerAction.MAX_BODY_BYTES) {
+            writeJson(ctx, HttpStatus.CONTENT_TOO_LARGE, new BasicResponse(false, "Player request is too large."));
+            return;
+        }
+
+        PlayerAction action = PlayerAction.parse(new String(body, StandardCharsets.UTF_8));
+        String clientIp = ctx.ip();
+        writePlayerResponse(ctx, playerManagement.change(playerAuthorization(session, clientIp), action, clientIp)
+            .thenApply(message -> new BasicResponse(true, message)));
+    }
+
+    private Runnable playerAuthorization(SessionInfo session, String clientIp) {
+        return () -> {
+            if (authManager.authenticateSession(session.token(), clientIp) == null) {
+                throw new PlayerManagement.Rejected(HttpStatus.FORBIDDEN, "Session expired. Log in again.");
+            }
+        };
+    }
+
+    private void writePlayerResponse(Context ctx, CompletableFuture<?> result) {
+        ctx.future(() -> result.handleAsync((payload, failure) -> {
+            if (failure == null) {
+                writeJson(ctx, HttpStatus.OK, payload);
+                return null;
+            }
+            Throwable cause = failure instanceof CompletionException ? failure.getCause() : failure;
+            if (cause instanceof PlayerManagement.Rejected rejected) {
+                writeJson(ctx, rejected.status, new BasicResponse(false, rejected.getMessage()));
+            } else if (cause instanceof TimeoutException) {
+                writeJson(ctx, HttpStatus.SERVICE_UNAVAILABLE,
+                    new BasicResponse(false, "Paper did not respond in time. Refresh before retrying."));
+            } else {
+                plugin.getLogger().log(Level.WARNING, "Player management failed.", cause);
+                writeJson(ctx, HttpStatus.INTERNAL_SERVER_ERROR, new BasicResponse(false, "Paper could not complete the request."));
+            }
+            return null;
+        }));
     }
 
     private void handleWebSocketConnect(WsConnectContext ctx) {

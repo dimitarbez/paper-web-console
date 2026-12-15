@@ -34,6 +34,15 @@ It is intentionally narrow:
 - per-IP login rate limiting
 - browser command input with multiline paste support
 - mobile-friendly terminal UI with reconnect, clear, wrap, and logout actions
+- player management for named online players, server whitelist entries, and active profile bans
+
+## Player Management
+
+Open **Player Management** in the console header. Refresh the lists to see current connections and entries. Select a connected player's row or enter a Minecraft username to whitelist or ban a profile. Use the entry's **Remove** or **Unban** button to target its stored UUID. Banning a connected profile requests an immediate disconnect through Paper.
+
+Use **Turn on** or **Turn off** beside **Server whitelist** to change the server's admission setting. Paper saves the setting across restarts and applies its operator exemptions, enforcement setting, and plugin hooks. Whitelist entries remain available when the switch is off. Bans use Paper's native player profile list.
+
+Paper uses the UUID it knows for the player. In online mode, Paper can look up an uncached Minecraft username. In offline mode, including servers using AuthMe for sign-in, enter the exact in-game username, including capitalization. On a standard offline server, this also works before first join. A forwarded or nonstandard identity must already be known to Paper. If Paper cannot resolve a name or the stored profiles disagree, the UI reports the problem before making a change. AuthMe accounts and passwords are managed by AuthMe. Player UUIDs can differ across authentication modes.
 
 ## Requirements
 
