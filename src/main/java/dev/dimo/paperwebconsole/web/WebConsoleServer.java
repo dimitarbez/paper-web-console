@@ -27,6 +27,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
+import org.bukkit.scheduler.BukkitTask;
 
 public final class WebConsoleServer {
     private static final String SESSION_COOKIE = "paper_webconsole_session";
@@ -38,6 +39,8 @@ public final class WebConsoleServer {
     private final AuthManager authManager;
     private final ConsoleBuffer consoleBuffer;
     private final PlayerManagement playerManagement;
+    private final ServerHealth health;
+    private BukkitTask healthTask;
     private final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
     private final Map<String, WsConnectContext> webSocketClients = new ConcurrentHashMap<>();
 
@@ -55,6 +58,7 @@ public final class WebConsoleServer {
         this.authManager = authManager;
         this.consoleBuffer = consoleBuffer;
         this.playerManagement = new PlayerManagement(plugin, clock);
+        this.health = new ServerHealth(plugin.getServer(), clock);
     }
 
     public void start() {
@@ -78,6 +82,10 @@ public final class WebConsoleServer {
             config.routes.get("/login", this::handleLoginPage);
             config.routes.get("/setup", this::handleSetupPage);
             config.routes.get("/api/status", this::handleStatus);
+            config.routes.get("/api/health", ctx -> {
+                requireSession(ctx);
+                writeJson(ctx, HttpStatus.OK, health.snapshot());
+            });
             config.routes.post("/api/auth/login", this::handleLogin);
             config.routes.post("/api/auth/logout", this::handleLogout);
             config.routes.post("/api/setup", this::handleSetup);
@@ -130,9 +138,14 @@ public final class WebConsoleServer {
                 }
             });
         }).start(configuration.bindAddress(), configuration.port());
+        healthTask = plugin.getServer().getScheduler().runTaskTimer(plugin, health::sampleTicks, 1L, 40L);
     }
 
     public void stop() {
+        if (healthTask != null) {
+            healthTask.cancel();
+            healthTask = null;
+        }
         playerManagement.stop();
         disconnectAll("Server stopping.");
         if (app != null) {

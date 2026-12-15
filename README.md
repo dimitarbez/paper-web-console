@@ -28,6 +28,9 @@ It is intentionally narrow:
 - live console streaming over WebSocket
 - bounded in-memory history bootstrap for new clients
 - first-run setup with a one-time setup token
+- Authenticated Server Health in the status panel: 1-minute TPS, average tick time, player count, process uptime, Java heap and Linux cgroup v2 service RAM.
+  The service RAM row uses the process's own cgroup and shows its configured hard cap when available. It does not substitute Java heap or host RAM when unavailable.
+  The browser refreshes every five seconds while visible; delayed Paper tick readings are marked stale.
 - PBKDF2 password hashing
 - server-side sessions bound to client IP
 - same-origin checks for non-GET HTTP requests and WebSocket upgrades

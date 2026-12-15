@@ -973,3 +973,15 @@ body.console-page {
         background: transparent;
     }
 }
+
+.health-card .eyebrow { margin: 0; }
+.health-state, .health-note { font-size: 0.75rem; line-height: 1.5; color: var(--text-muted); }
+.health-state { margin: 0.45rem 0 0.55rem; }
+.health-state[data-tone="live"] { color: var(--success); }
+.health-state[data-tone="warning"] { color: var(--warning); }
+.health-note { margin: 0.6rem 0 0; }
+.health-metrics { margin: 0; font-size: 0.84rem; font-variant-numeric: tabular-nums; }
+.health-metrics .rail-row { gap: 0.45rem; }
+.health-metrics dd { margin: 0; }
+.health-ram { display: block; width: 100%; height: 0.55rem; margin: 0.2rem 0 0; }
+.health-ram[hidden] { display: none; }
