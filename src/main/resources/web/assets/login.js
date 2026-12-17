@@ -1,8 +1,9 @@
-import { fetchJson, showToast } from "/assets/shared.js";
+import { fetchJson } from "/assets/shared.js";
 
 const form = document.getElementById("loginForm");
 const passwordInput = document.getElementById("passwordInput");
 const statusNode = document.getElementById("loginStatus");
+const submitButton = form.querySelector("button[type=submit]");
 
 boot();
 
@@ -17,15 +18,22 @@ async function boot() {
             window.location.replace("/");
             return;
         }
-        statusNode.textContent = `${status.serverName} ${status.minecraftVersion} is waiting for authentication.`;
+        if (!submitButton.disabled) {
+            statusNode.textContent = `${status.serverName} · Minecraft ${status.minecraftVersion}`;
+        }
     } catch (error) {
-        statusNode.textContent = error.message;
-        showToast(error.message, "error");
+        if (!submitButton.disabled) {
+            statusNode.textContent = error.message;
+            statusNode.dataset.tone = "error";
+        }
     }
 }
 
 form.addEventListener("submit", async event => {
     event.preventDefault();
+    if (submitButton.disabled) return;
+    submitButton.disabled = true;
+    statusNode.dataset.tone = "";
     statusNode.textContent = "Verifying password…";
 
     try {
@@ -38,7 +46,9 @@ form.addEventListener("submit", async event => {
         window.location.replace("/");
     } catch (error) {
         statusNode.textContent = error.message;
-        showToast(error.message, "error");
+        statusNode.dataset.tone = "error";
+        submitButton.disabled = false;
+        passwordInput.focus();
         passwordInput.select();
     }
 });

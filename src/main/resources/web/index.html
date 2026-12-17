@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Console | Paper Web Console</title>
     <meta name="description" content="Browser-based Paper server console with live logs and authenticated command access on a trusted network.">
     <meta name="theme-color" content="#141311">
@@ -13,107 +13,116 @@
     <meta property="og:image" content="/assets/favicon.svg">
     <meta name="twitter:card" content="summary">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-    <link rel="stylesheet" href="/assets/styles.css?v=0.6.1">
+    <link rel="stylesheet" href="/assets/styles.css?v=0.7.0">
 </head>
 <body class="page console-page">
-    <div class="app-shell" data-panel-open="false">
-        <button id="panelToggle" class="mobile-panel-toggle" type="button" aria-label="Toggle server health and status" aria-controls="statusRail" aria-expanded="false">Health</button>
-        <button id="panelBackdrop" class="panel-backdrop hidden" type="button" aria-label="Close status panel"></button>
+    <div class="app-shell">
+        <header class="app-header">
+            <div class="brand-lockup">
+                <img class="brand-mark" src="/assets/favicon.svg" alt="">
+                <span class="brand-name">Paper Web Console</span>
+            </div>
+            <div class="app-actions">
+                <button id="openPlayers" class="secondary-button" type="button" aria-haspopup="dialog" aria-controls="playerDialog">Players</button>
+                <button id="panelToggle" class="secondary-button mobile-panel-toggle" type="button" aria-haspopup="dialog" aria-controls="healthDrawer" aria-expanded="false">Health</button>
+            </div>
+        </header>
 
         <main class="terminal-layout">
-            <section class="terminal-panel">
-                <div class="terminal-header">
-                    <div class="brand-lockup">
-                        <img class="brand-mark" src="/assets/favicon.svg" alt="" aria-hidden="true">
-                        <div>
-                        <p class="eyebrow">Paper Web Console</p>
-                        <h1>Server Console</h1>
-                        </div>
+            <section class="terminal-panel" aria-labelledby="consoleTitle">
+                <header class="terminal-header">
+                    <div class="terminal-title">
+                        <h1 id="consoleTitle">Server console</h1>
+                        <span id="connectionBadge" class="badge connection-badge" role="status">Connecting</span>
                     </div>
-                    <div class="terminal-indicators">
-                        <button id="openPlayers" class="secondary-button players-open" type="button" aria-haspopup="dialog">Player Management</button>
-                        <span id="connectionBadge" class="badge badge-live">Connecting</span>
-                        <span id="scrollBadge" class="badge badge-muted hidden">Scroll Paused</span>
+                    <div class="terminal-actions" role="group" aria-label="Console view">
+                        <button id="wrapButton" class="secondary-button quiet-button" type="button" aria-pressed="false" aria-label="Wrap log lines">Wrap</button>
+                        <button id="clearButton" class="secondary-button quiet-button" type="button" aria-label="Clear local console view">Clear</button>
                     </div>
+                </header>
+
+                <div class="console-viewport">
+                    <div id="consoleOutput" class="console-output" role="log" aria-label="Server log" tabindex="0"></div>
+                    <p id="consolePlaceholder" class="console-placeholder">Waiting for console output…</p>
+                    <button id="scrollBadge" class="secondary-button resume-button" type="button" hidden>Jump to live <span aria-hidden="true">↓</span></button>
                 </div>
 
-                <div id="consoleOutput" class="console-output" role="log" aria-live="polite"></div>
-
-                <form id="commandForm" class="prompt-bar">
-                    <label class="prompt-shell" for="commandInput">
-                        <span class="prompt-token">console</span>
-                        <span class="prompt-separator">&gt;</span>
-                    </label>
-                    <textarea
-                        id="commandInput"
-                        class="prompt-input"
-                        rows="1"
-                        autocomplete="off"
-                        autocapitalize="off"
-                        spellcheck="false"
-                        placeholder="Type a Minecraft server command"
-                    ></textarea>
-                    <button id="sendButton" class="primary-button" type="submit">Run</button>
-                </form>
-                <p id="inlineStatus" class="inline-status">Bootstrapping session…</p>
+                <div class="composer">
+                    <form id="commandForm" class="prompt-bar">
+                        <div class="prompt-field">
+                            <span class="prompt-token" aria-hidden="true">&gt;</span>
+                            <label class="visually-hidden" for="commandInput">Server command</label>
+                            <textarea
+                                id="commandInput"
+                                class="prompt-input"
+                                rows="1"
+                                autocomplete="off"
+                                autocapitalize="off"
+                                spellcheck="false"
+                                placeholder="Enter a command"
+                                aria-describedby="commandHints"
+                            ></textarea>
+                        </div>
+                        <button id="sendButton" class="primary-button" type="submit" disabled>Run</button>
+                    </form>
+                    <div class="composer-footer">
+                        <p id="inlineStatus" class="inline-status" role="status">Checking session…</p>
+                        <p id="commandHints" class="command-hints"><kbd>Enter</kbd> runs <span aria-hidden="true">·</span> <kbd>Shift</kbd> + <kbd>Enter</kbd> adds a line <span aria-hidden="true">·</span> <kbd>↑</kbd> / <kbd>↓</kbd> recalls commands</p>
+                    </div>
+                </div>
             </section>
 
-            <aside id="statusRail" class="status-rail">
-                <section class="rail-card health-card" aria-labelledby="healthTitle">
-                    <h2 id="healthTitle" class="eyebrow">Server health</h2>
-                    <p id="healthState" class="health-state" role="status">Waiting for metrics…</p>
-                    <dl class="health-metrics">
-                        <div class="rail-row"><dt class="rail-label">TPS · 1 min</dt><dd id="healthTps" class="rail-value">–</dd></div>
-                        <div class="rail-row"><dt class="rail-label">Avg. tick time</dt><dd id="healthMspt" class="rail-value">–</dd></div>
-                        <div class="rail-row"><dt class="rail-label">Players</dt><dd id="healthPlayers" class="rail-value">–</dd></div>
-                        <div class="rail-row"><dt class="rail-label">Service RAM</dt><dd class="rail-value"><span id="healthService">–</span><meter id="healthRamMeter" class="health-ram" hidden min="0" max="100" low="75" high="90" optimum="0" value="0" aria-label="Service memory used, as a percentage of the limit"></meter></dd></div>
-                        <div class="rail-row"><dt class="rail-label">Java heap</dt><dd id="healthHeap" class="rail-value">–</dd></div>
-                        <div class="rail-row"><dt class="rail-label">Uptime</dt><dd id="healthUptime" class="rail-value">–</dd></div>
-                    </dl>
-                    <button id="openHealthHistory" class="secondary-button health-history-open" type="button" aria-haspopup="dialog">View health history</button>
-                    <p class="health-note">20 TPS is the usual target. At 20 TPS the server has 50 ms per tick. Java heap is only one part of service RAM.</p>
-                </section>
-                <section class="rail-card">
-                    <p class="eyebrow">Connection</p>
-                    <div class="rail-row">
-                        <span class="rail-label">Endpoint</span>
-                        <span id="endpointValue" class="rail-value">-</span>
-                    </div>
-                    <div class="rail-row">
-                        <span class="rail-label">Server</span>
-                        <span id="serverValue" class="rail-value">-</span>
-                    </div>
-                    <div class="rail-row">
-                        <span class="rail-label">Session</span>
-                        <span id="sessionValue" class="rail-value">-</span>
-                    </div>
-                    <div class="rail-row">
-                        <span class="rail-label">Buffered</span>
-                        <span id="bufferValue" class="rail-value">-</span>
-                    </div>
-                </section>
-
-                <section class="rail-card">
-                    <p class="eyebrow">Actions</p>
-                    <div class="rail-actions">
-                        <button id="reconnectButton" class="secondary-button" type="button">Reconnect</button>
-                        <button id="clearButton" class="secondary-button" type="button">Clear Local View</button>
-                        <button id="wrapButton" class="secondary-button" type="button">Toggle Wrap</button>
-                        <button id="logoutButton" class="secondary-button" type="button">Logout</button>
-                    </div>
-                </section>
-
-                <section class="rail-card rail-note">
-                    <p class="eyebrow">Input</p>
-                    <p>Enter sends a command. Shift+Enter keeps a multiline paste intact. Use Up and Down to recall command history.</p>
-                </section>
-            </aside>
+            <div id="railSlot" class="rail-slot">
+                <aside id="statusRail" class="status-rail" aria-label="Server health and connection">
+                    <section class="rail-card health-card" aria-labelledby="healthTitle">
+                        <header class="rail-header">
+                            <h2 id="healthTitle">Server health</h2>
+                            <p id="healthState" class="health-state" role="status">Waiting for metrics…</p>
+                        </header>
+                        <dl class="metric-pair">
+                            <div class="metric-tile"><dt>TPS · 1 min</dt><dd id="healthTps">–</dd></div>
+                            <div class="metric-tile"><dt>Avg. tick time</dt><dd id="healthMspt">–</dd></div>
+                        </dl>
+                        <dl>
+                            <div class="rail-row"><dt>Players</dt><dd id="healthPlayers">–</dd></div>
+                            <div class="rail-row"><dt>Service RAM</dt><dd><span id="healthService">–</span><meter id="healthRamMeter" class="health-ram" hidden min="0" max="100" low="75" high="90" optimum="0" value="0" aria-label="Service memory used, as a percentage of the limit"></meter></dd></div>
+                            <div class="rail-row"><dt>Java heap</dt><dd id="healthHeap">–</dd></div>
+                            <div class="rail-row"><dt>Uptime</dt><dd id="healthUptime">–</dd></div>
+                        </dl>
+                        <button id="openHealthHistory" class="secondary-button health-history-open" type="button" aria-haspopup="dialog" aria-controls="healthHistoryDialog">View health history</button>
+                        <p class="health-note">At 20 TPS the server has 50 ms per tick. Service RAM includes memory outside the Java heap.</p>
+                    </section>
+                    <section class="rail-card connection-card" aria-labelledby="connectionTitle">
+                        <header class="rail-header"><h2 id="connectionTitle">Connection</h2></header>
+                        <dl class="connection-details">
+                            <div class="rail-row"><dt>Server</dt><dd id="serverValue">–</dd></div>
+                            <div class="rail-row"><dt>Endpoint</dt><dd id="endpointValue">–</dd></div>
+                            <div class="rail-row"><dt>Session expires</dt><dd id="sessionValue">–</dd></div>
+                            <div class="rail-row"><dt>Buffer limit</dt><dd id="bufferValue">–</dd></div>
+                        </dl>
+                        <div class="rail-actions">
+                            <button id="reconnectButton" class="secondary-button" type="button">Reconnect</button>
+                            <button id="logoutButton" class="secondary-button quiet-button" type="button">Log out</button>
+                        </div>
+                    </section>
+                </aside>
+            </div>
         </main>
     </div>
 
-    <dialog id="playerDialog" class="player-dialog" aria-labelledby="playerTitle">
-        <header class="player-dialog-header">
-            <h2 id="playerTitle">Player Management</h2>
+    <dialog id="healthDrawer" class="workspace-dialog health-drawer" aria-labelledby="healthDrawerTitle">
+        <header class="dialog-header">
+            <h2 id="healthDrawerTitle">Health &amp; connection</h2>
+            <form method="dialog">
+                <button class="secondary-button" type="submit" autofocus>Close</button>
+            </form>
+        </header>
+        <div id="drawerBody" class="dialog-body"></div>
+    </dialog>
+
+    <dialog id="playerDialog" class="workspace-dialog player-dialog" aria-labelledby="playerTitle">
+        <header class="dialog-header">
+            <h2 id="playerTitle">Players</h2>
             <div class="player-buttons">
                 <button id="refreshPlayers" class="secondary-button" type="button">Refresh</button>
                 <form method="dialog">
@@ -121,38 +130,49 @@
                 </form>
             </div>
         </header>
-        <div class="player-dialog-body">
-            <div class="player-settings">
-                <h3>Server whitelist <span id="whitelistState" class="badge">Unknown</span></h3>
-                <button id="setWhitelist" class="secondary-button" type="button" disabled>Set whitelist</button>
-            </div>
-            <form id="playerForm" class="player-form">
-                <fieldset id="playerFormFields" disabled>
-                    <label for="playerName" class="field">
-                        <span>Minecraft username</span>
-                        <input id="playerName" type="text" maxlength="16" pattern="[A-Za-z0-9_]{1,16}" required
-                            autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="playerProfileHint">
-                    </label>
-                    <div class="player-buttons">
-                        <button class="primary-button" type="submit" value="whitelist-add">Add to whitelist</button>
-                        <button class="secondary-button" type="submit" value="ban">Ban</button>
-                    </div>
-                </fieldset>
-                <p id="playerProfileHint" class="player-hint"></p>
-            </form>
+        <div class="dialog-body player-body">
+            <section class="player-controls" aria-label="Whitelist and ban controls">
+                <div class="player-settings">
+                    <h3>Server whitelist <span id="whitelistState" class="badge">Unknown</span></h3>
+                    <button id="setWhitelist" class="secondary-button" type="button" disabled>Set whitelist</button>
+                </div>
+                <form id="playerForm" class="player-form">
+                    <fieldset id="playerFormFields" disabled>
+                        <label for="playerName" class="field">
+                            <span>Minecraft username</span>
+                            <input id="playerName" type="text" maxlength="16" pattern="[A-Za-z0-9_]{1,16}" required
+                                autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="playerProfileHint">
+                        </label>
+                        <div class="player-buttons">
+                            <button class="primary-button" type="submit" value="whitelist-add">Add to whitelist</button>
+                            <button class="secondary-button" type="submit" value="ban">Ban player</button>
+                        </div>
+                    </fieldset>
+                    <p id="playerProfileHint" class="player-hint"></p>
+                </form>
+            </section>
             <div class="player-lists">
                 <section data-player-list="online" aria-labelledby="onlinePlayersTitle">
-                    <h3 id="onlinePlayersTitle">Online players</h3>
+                    <header class="player-list-header">
+                        <h3 id="onlinePlayersTitle" tabindex="-1">Online players</h3>
+                        <span class="player-count" hidden></span>
+                    </header>
                     <ul class="player-list"></ul>
                     <div class="player-buttons player-pager" hidden></div>
                 </section>
                 <section data-player-list="whitelist" aria-labelledby="whitelistedPlayersTitle">
-                    <h3 id="whitelistedPlayersTitle">Whitelisted players</h3>
+                    <header class="player-list-header">
+                        <h3 id="whitelistedPlayersTitle" tabindex="-1">Whitelisted players</h3>
+                        <span class="player-count" hidden></span>
+                    </header>
                     <ul class="player-list"></ul>
                     <div class="player-buttons player-pager" hidden></div>
                 </section>
                 <section data-player-list="bans" aria-labelledby="bannedPlayersTitle">
-                    <h3 id="bannedPlayersTitle">Profile bans</h3>
+                    <header class="player-list-header">
+                        <h3 id="bannedPlayersTitle" tabindex="-1">Profile bans</h3>
+                        <span class="player-count" hidden></span>
+                    </header>
                     <ul class="player-list"></ul>
                     <div class="player-buttons player-pager" hidden></div>
                 </section>
@@ -161,8 +181,8 @@
         <p id="playerFeedback" class="player-feedback" role="status" aria-atomic="true"></p>
     </dialog>
 
-    <dialog id="healthHistoryDialog" class="player-dialog history-dialog" aria-labelledby="healthHistoryTitle">
-        <header class="player-dialog-header">
+    <dialog id="healthHistoryDialog" class="workspace-dialog history-dialog" aria-labelledby="healthHistoryTitle">
+        <header class="dialog-header">
             <div>
                 <h2 id="healthHistoryTitle">Health history</h2>
                 <p class="history-subtitle">Last 30 minutes · sampled every 5 seconds</p>
@@ -171,7 +191,7 @@
                 <button class="secondary-button" type="submit" autofocus>Close</button>
             </form>
         </header>
-        <div class="player-dialog-body history-body">
+        <div class="dialog-body history-body">
             <p id="healthHistoryStatus" class="history-status" role="status">Loading health history…</p>
             <section class="history-card" aria-labelledby="tickHistoryTitle">
                 <h3 id="tickHistoryTitle">Average tick time</h3>
@@ -190,9 +210,9 @@
     </dialog>
 
     <div id="toastStack" class="toast-stack" aria-live="polite"></div>
-    <script type="module" src="/assets/console.js"></script>
-    <script type="module" src="/assets/players.js"></script>
+    <script type="module" src="/assets/console.js?v=0.7.0"></script>
+    <script type="module" src="/assets/players.js?v=0.7.0"></script>
     <script type="module" src="/assets/health.js"></script>
-    <script type="module" src="/assets/health-history.js"></script>
+    <script type="module" src="/assets/health-history.js?v=0.7.0"></script>
 </body>
 </html>

@@ -3,11 +3,14 @@ import { fetchJson } from "/assets/shared.js";
 const id = name => document.getElementById(name);
 const dialog = id("healthHistoryDialog");
 const status = id("healthHistoryStatus");
+const tickChart = id("tickChart");
+const ramChart = id("ramChart");
 const svgNS = "http://www.w3.org/2000/svg";
 const gib = 1024 ** 3;
 let timer;
 let request;
 let stopped;
+let snapshot = null;
 
 id("openHealthHistory").addEventListener("click", () => {
     stopped = false;
@@ -19,6 +22,9 @@ dialog.addEventListener("close", () => {
     request?.abort();
     request = null;
 });
+new ResizeObserver(() => {
+    if (dialog.open && snapshot) render(snapshot);
+}).observe(tickChart);
 document.addEventListener("visibilitychange", () => {
     if (!dialog.open || stopped) return;
     if (document.hidden) {
@@ -44,7 +50,10 @@ function dataNumber(value) {
 
 function chart(element, values, end, windowMillis, step, scale, threshold, axisLabel) {
     element.replaceChildren();
-    const left = 100, right = 534, top = 16, bottom = 112;
+    const width = element.clientWidth;
+    if (!width) return;
+    const left = 67, right = width - 8, top = 13, bottom = 117;
+    element.setAttribute("viewBox", `0 0 ${width} 148`);
     const x = at => left + (at - end + windowMillis) / windowMillis * (right - left);
     const y = value => bottom - value / scale * (bottom - top);
     for (const mark of [0, scale / 2, scale]) {
@@ -106,8 +115,8 @@ function render(data) {
     const cap = [...points].reverse().find(point => dataNumber(point.serviceLimitBytes))?.serviceLimitBytes;
     const tickMax = Math.max(60, ...tick.filter(p=>dataNumber(p.value)).map(p=>p.value));
     const ramMax = Math.max(gib/4, cap ?? 0, ...ram.filter(p=>dataNumber(p.value)).map(p=>p.value));
-    chart(id("tickChart"), tick, end, windowMs, interval, Math.ceil(tickMax/20)*20, 50, n=>n+" ms");
-    chart(id("ramChart"), ram, end, windowMs, interval, Math.ceil(ramMax/(gib/4))*(gib/4), cap, n=>Number((n/gib).toFixed(2))+" GiB");
+    chart(tickChart, tick, end, windowMs, interval, Math.ceil(tickMax/20)*20, 50, n=>n+" ms");
+    chart(ramChart, ram, end, windowMs, interval, Math.ceil(ramMax/(gib/4))*(gib/4), cap, n=>Number((n/gib).toFixed(2))+" GiB");
     id("tickSummary").textContent = summarize(tick, n=>n.toFixed(1)+" ms");
     id("ramSummary").textContent = summarize(ram, n=>(n/gib).toFixed(2)+" GiB");
     id("ramHistoryHint").textContent = cap
@@ -123,12 +132,17 @@ async function refresh() {
     const timeout = setTimeout(() => controller.abort(), 4500);
     try {
         const data = await fetchJson("/api/health/history", {cache:"no-store",signal:controller.signal});
-        if (request === controller) render(data);
+        if (request === controller) {
+            snapshot = data;
+            render(data);
+        }
     } catch (error) {
         if (request !== controller || !dialog.open) return;
         stopped = error.message === "Unauthorized.";
         if (stopped) {
-            ["tickChart","ramChart"].forEach(key=>id(key).replaceChildren());
+            snapshot = null;
+            tickChart.replaceChildren();
+            ramChart.replaceChildren();
             ["tickSummary","ramSummary"].forEach(key=>{id(key).textContent="";});
         }
         status.textContent = stopped ? "Sign in again to view history" : "History refresh failed · retrying";

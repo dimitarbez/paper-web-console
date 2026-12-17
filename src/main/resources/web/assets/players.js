@@ -10,6 +10,7 @@ const formFields = document.getElementById("playerFormFields");
 const nameInput = document.getElementById("playerName");
 const profileHint = document.getElementById("playerProfileHint");
 const feedback = document.getElementById("playerFeedback");
+const closeButton = dialog.querySelector("button[autofocus]");
 const lists = {
     online: { title: "Online players", empty: "No players online.", actions: [["whitelist-add", "Whitelist"], ["ban", "Ban"]] },
     whitelist: { title: "Whitelisted players", empty: "The whitelist is empty.", actions: [["whitelist-remove", "Remove"]] },
@@ -79,6 +80,9 @@ async function run(message, work) {
     if (busy) {
         return;
     }
+    const focused = dialog.contains(document.activeElement) ? document.activeElement : null;
+    const controlLabel = focused?.getAttribute("aria-label");
+    const section = focused?.closest("[data-player-list]");
     busy = true;
     updateControls();
     showFeedback(message);
@@ -89,6 +93,15 @@ async function run(message, work) {
     } finally {
         busy = false;
         updateControls();
+        if (dialog.open && focused && document.activeElement === document.body) {
+            const replacement = controlLabel && section
+                ? [...section.querySelectorAll("button:enabled")].find(button => button.getAttribute("aria-label") === controlLabel)
+                : null;
+            const target = focused.isConnected && !focused.matches(":disabled")
+                ? focused
+                : replacement ?? section?.querySelector("h3") ?? closeButton;
+            target.focus({ preventScroll: true });
+        }
     }
 }
 
@@ -116,14 +129,14 @@ function updateControls() {
     whitelistButton.disabled = busy || !snapshot;
     formFields.disabled = busy || !snapshot;
     for (const button of dialog.querySelectorAll("[data-player-control]")) {
-        button.disabled = busy || !snapshot;
+        button.disabled = busy || !snapshot || button.hasAttribute("data-page-boundary");
     }
 }
 
 function render() {
     const enabled = snapshot?.whitelistEnabled;
     whitelistState.textContent = enabled == null ? "Unknown" : enabled ? "On" : "Off";
-    whitelistState.classList.toggle("badge-live", enabled === true);
+    whitelistState.dataset.tone = enabled === true ? "live" : "";
     whitelistButton.textContent = enabled == null ? "Set whitelist" : enabled ? "Turn off" : "Turn on";
     profileHint.textContent = snapshot?.onlineMode === false
         ? "In offline mode, enter the exact in-game username, including capitalization."
@@ -132,7 +145,9 @@ function render() {
     for (const [key, config] of Object.entries(lists)) {
         const section = dialog.querySelector(`[data-player-list="${key}"]`);
         const page = snapshot?.[key];
-        section.querySelector("h3").textContent = page ? `${config.title} (${page.total})` : config.title;
+        const count = section.querySelector(".player-count");
+        count.hidden = !page;
+        count.textContent = page?.total ?? "";
         const list = section.querySelector("ul");
         const pager = section.querySelector(".player-pager");
         list.replaceChildren();
@@ -149,15 +164,14 @@ function render() {
             list.append(renderPlayer(player, config.actions));
         }
         if (!pager.hidden) {
-            if (page.page > 1) {
-                pager.append(playerButton("Prev", `Previous page of ${config.title}`, () => refresh({ [key]: page.page - 1 })));
-            }
+            const previous = playerButton("Prev", `Previous page of ${config.title}`, () => refresh({ [key]: page.page - 1 }));
+            previous.toggleAttribute("data-page-boundary", page.page <= 1);
             const indicator = document.createElement("span");
             indicator.textContent = `${page.page} / ${page.pageCount}`;
-            pager.append(indicator);
-            if (page.page < page.pageCount) {
-                pager.append(playerButton("Next", `Next page of ${config.title}`, () => refresh({ [key]: page.page + 1 })));
-            }
+            indicator.setAttribute("aria-label", `Page ${page.page} of ${page.pageCount}`);
+            const next = playerButton("Next", `Next page of ${config.title}`, () => refresh({ [key]: page.page + 1 }));
+            next.toggleAttribute("data-page-boundary", page.page >= page.pageCount);
+            pager.append(previous, indicator, next);
         }
     }
 }

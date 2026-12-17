@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Login | Paper Web Console</title>
     <meta name="description" content="Authenticate to open the live Paper Web Console from your browser on a trusted network.">
     <meta name="theme-color" content="#141311">
@@ -13,37 +13,31 @@
     <meta property="og:image" content="/assets/favicon.svg">
     <meta name="twitter:card" content="summary">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-    <link rel="stylesheet" href="/assets/styles.css?v=0.6.1">
+    <link rel="stylesheet" href="/assets/styles.css?v=0.7.0">
 </head>
 <body class="page auth-page">
     <main class="auth-shell">
-        <section class="auth-copy">
-            <div class="brand-lockup">
-                <img class="brand-mark" src="/assets/favicon.svg" alt="" aria-hidden="true">
-                <p class="eyebrow">Paper Web Console</p>
-            </div>
-            <h1>Minimal CLI shell, browser-native.</h1>
-            <p>Authenticate with the shared admin password to open the live Paper console.</p>
-            <p class="auth-note">Designed for trusted LAN access. Use a full browser tab on mobile for the cleanest terminal view.</p>
-        </section>
-
-        <section class="auth-card">
-            <div class="auth-card-header">
-                <p class="eyebrow">Login</p>
-                <h2>Open Console</h2>
-            </div>
+        <div class="brand-lockup">
+            <img class="brand-mark" src="/assets/favicon.svg" alt="">
+            <span class="brand-name">Paper Web Console</span>
+        </div>
+        <section class="auth-card" aria-labelledby="authTitle">
+            <header class="auth-card-header">
+                <h1 id="authTitle">Sign in to the console</h1>
+                <p>Enter the shared admin password for this Paper server.</p>
+            </header>
             <form id="loginForm" class="auth-form">
                 <label class="field">
                     <span>Password</span>
                     <input id="passwordInput" name="password" type="password" autocomplete="current-password" required>
                 </label>
-                <button class="primary-button" type="submit">Unlock</button>
+                <button class="primary-button" type="submit">Sign in</button>
             </form>
-            <p id="loginStatus" class="inline-status">Checking server status…</p>
+            <p id="loginStatus" class="inline-status auth-status" role="status">Checking server status…</p>
         </section>
+        <p class="auth-note">For use on a trusted local network.</p>
     </main>
 
-    <div id="toastStack" class="toast-stack" aria-live="polite"></div>
-    <script type="module" src="/assets/login.js"></script>
+    <script type="module" src="/assets/login.js?v=0.7.0"></script>
 </body>
 </html>
