@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <title>Paper Web Console — Minecraft server admin</title>
+  <defs>
+    <linearGradient id="paper" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#29241e"/>
+      <stop offset="1" stop-color="#181715"/>
+    </linearGradient>
+    <linearGradient id="panel" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#39322b"/>
+      <stop offset="1" stop-color="#24211d"/>
+    </linearGradient>
+    <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1.2" fill="#f3b399" opacity=".15"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="630" fill="url(#paper)"/>
+  <rect x="682" y="0" width="518" height="630" fill="url(#dots)"/>
+  <path d="M0 0h1200v6H0z" fill="#f0a486"/>
+  <rect x="53" y="53" width="1094" height="524" rx="29" fill="none" stroke="#524437" stroke-width="2"/>
+  <text x="105" y="154" fill="#f0a486" font-family="DejaVu Sans Mono, monospace" font-size="23" font-weight="700" letter-spacing="4">MINECRAFT SERVER ADMIN</text>
+  <g fill="#fff2e8" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="84" letter-spacing="-3">
+    <text x="100" y="266">Paper Web</text>
+    <text x="100" y="361">Console</text>
+  </g>
+  <path d="M104 403h63" stroke="#f0a486" stroke-width="4" stroke-linecap="round"/>
+  <text x="104" y="461" fill="#decec0" font-family="DejaVu Sans, sans-serif" font-size="27">Live logs · Server health · Players</text>
+  <g transform="translate(704 135)">
+    <rect x="10" y="15" width="380" height="360" rx="36" fill="#100e0c" opacity=".55"/>
+    <rect width="380" height="360" rx="36" fill="url(#panel)" stroke="#82705f" stroke-width="2"/>
+    <path d="M0 68h380" stroke="#675748" stroke-width="2"/>
+    <circle cx="36" cy="35" r="7" fill="#f0a486"/>
+    <circle cx="60" cy="35" r="7" fill="#aa8068"/>
+    <circle cx="84" cy="35" r="7" fill="#66564c"/>
+    <rect x="31" y="100" width="318" height="190" rx="21" fill="#171614"/>
+    <path d="M90 152l50 44-50 44" fill="none" stroke="#fae9dc" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M173 239h63" stroke="#f0a486" stroke-width="14" stroke-linecap="round"/>
+    <path d="M43 326h106m20 0h61" stroke="#7f6b5b" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="332" cy="326" r="7" fill="#a9d29b"/>
+  </g>
+</svg>
