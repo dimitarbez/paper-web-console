@@ -1,17 +1,14 @@
 # Paper Web Console
 
-Paper Web Console is a PaperMC plugin that exposes the Minecraft server console in a browser on a dedicated HTTP port.
+Paper Web Console is a PaperMC plugin for running Minecraft server commands, watching live logs and health, and managing player access from a browser. The web server and interface are built into the plugin. Use it on a trusted network or through a private connection.
 
-<img width="1920" height="870" alt="image" src="https://github.com/user-attachments/assets/2c438b25-224c-49d3-94fa-af430e3c1445" />
+## Screenshots
 
-<img width="1920" height="870" alt="image" src="https://github.com/user-attachments/assets/989e2a3d-913d-4ba3-81ea-9114ddfe973f" />
+The screenshots use a local test server and fictional players.
 
-It is intentionally narrow:
+![Desktop Players page showing the searchable directory, last-seen timestamps, and server access controls](docs/screenshots/players-desktop.png)
 
-- stream recent and live console output from `logs/latest.log`
-- allow authenticated admins to send console commands from the web UI
-- keep deployment simple with an embedded web server and bundled static assets
-- stay LAN-first with a single shared admin password and conservative defaults
+<img src="docs/screenshots/player-profile-mobile.png" width="390" alt="Mobile player profile showing saved activity and archived sign-ins" />
 
 ## Stack
 
@@ -36,13 +33,23 @@ It is intentionally narrow:
 - server-side sessions bound to client IP
 - same-origin checks for non-GET HTTP requests and WebSocket upgrades
 - per-IP login rate limiting
+- console log timestamps show the server date and time
 - browser command input with multiline paste support
 - mobile-friendly terminal UI with reconnect, clear, wrap, and logout actions
-- player management for named online players, server whitelist entries, and active profile bans
+- dedicated Players page with a searchable directory, connection filters, and separate whitelist and ban views
+- per-player activity and session history, with moderation actions targeted by UUID
 
 ## Player Management
 
-Open **Player Management** in the console header. Refresh the lists to see current connections and entries. Select a connected player's row or enter a Minecraft username to whitelist or ban a profile. Use the entry's **Remove** or **Unban** button to target its stored UUID. Banning a connected profile requests an immediate disconnect through Paper.
+Open **Players** in the console header or visit `/players` after signing in. Search the directory by name or UUID, filter for online or offline players, and open a profile to see its last recorded activity. Whitelist or ban entries that have never played stay in their own views. From a profile, you can add or remove its UUID from the whitelist, ban or unban it, or kick a connected player. You can also add a new username using **Server access**.
+
+### Player history
+
+- **Saved Paper activity** shows timestamps found in Paper's player saves. Approximate file timestamps are labeled separately from recorded logins.
+- **Session timeline** records new joins and quits to disk, keeping the latest 100 sessions per player across server restarts. An interrupted session may have an unknown end time.
+- **Archived sign-ins** shows older successful logins only when retained Paper logs link them to a UUID with enough evidence. It does not infer logout times or durations.
+
+Player information is available only in the authenticated console. Do not expose this HTTP service directly to the public Internet.
 
 Use **Turn on** or **Turn off** beside **Server whitelist** to change the server's admission setting. Paper saves the setting across restarts and applies its operator exemptions, enforcement setting, and plugin hooks. Whitelist entries remain available when the switch is off. Bans use Paper's native player profile list.
 
@@ -51,7 +58,7 @@ Paper uses the UUID it knows for the player. In online mode, Paper can look up a
 ## Requirements
 
 - Java 21 JDK
-- a Paper server compatible with API version `1.21`
+- Paper (built against the 1.21.11 API; the Players workflow was verified on Paper 26.1.2). Use the Java runtime required by your Paper version.
 - Gradle 8.x if you are not using the wrapper
 
 Verify that you have a full JDK, not just a Java runtime:
@@ -260,6 +267,8 @@ plugins/PaperWebConsole/config.yml
 HTTP routes:
 
 - `GET /`
+- `GET /players` (authenticated Players page)
+- `GET /api/players` and `GET /api/players/{uuid}` (authenticated directory and history)
 - `GET /login`
 - `GET /setup`
 - `GET /api/status`

@@ -13,7 +13,7 @@
     <meta property="og:image" content="/assets/favicon.svg">
     <meta name="twitter:card" content="summary">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-    <link rel="stylesheet" href="/assets/styles.css?v=0.9.0">
+    <link rel="stylesheet" href="/assets/styles.css?v=0.10.0">
 </head>
 <body class="page console-page">
     <div class="app-shell">
@@ -23,7 +23,7 @@
                 <span class="brand-name">Paper Web Console</span>
             </div>
             <div class="app-actions">
-                <button id="openPlayers" class="secondary-button" type="button" aria-haspopup="dialog" aria-controls="playerDialog">Players</button>
+                <a class="secondary-button button-link" href="/players">Players</a>
                 <button id="panelToggle" class="secondary-button mobile-panel-toggle" type="button" aria-haspopup="dialog" aria-controls="healthDrawer" aria-expanded="false">Health</button>
             </div>
         </header>
@@ -121,67 +121,6 @@
         <div id="drawerBody" class="dialog-body"></div>
     </dialog>
 
-    <dialog id="playerDialog" class="workspace-dialog player-dialog" aria-labelledby="playerTitle">
-        <header class="dialog-header">
-            <h2 id="playerTitle">Players</h2>
-            <div class="player-buttons">
-                <button id="refreshPlayers" class="secondary-button" type="button">Refresh</button>
-                <form method="dialog">
-                    <button class="secondary-button" type="submit" autofocus>Close</button>
-                </form>
-            </div>
-        </header>
-        <div class="dialog-body player-body">
-            <section class="player-controls" aria-label="Whitelist and ban controls">
-                <div class="player-settings">
-                    <h3>Server whitelist <span id="whitelistState" class="badge">Unknown</span></h3>
-                    <button id="setWhitelist" class="secondary-button" type="button" disabled>Set whitelist</button>
-                </div>
-                <form id="playerForm" class="player-form">
-                    <fieldset id="playerFormFields" disabled>
-                        <label for="playerName" class="field">
-                            <span>Minecraft username</span>
-                            <input id="playerName" type="text" maxlength="16" pattern="[A-Za-z0-9_]{1,16}" required
-                                autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="playerProfileHint">
-                        </label>
-                        <div class="player-buttons">
-                            <button class="primary-button" type="submit" value="whitelist-add">Add to whitelist</button>
-                            <button class="secondary-button" type="submit" value="ban">Ban player</button>
-                        </div>
-                    </fieldset>
-                    <p id="playerProfileHint" class="player-hint"></p>
-                </form>
-            </section>
-            <div class="player-lists">
-                <section data-player-list="online" aria-labelledby="onlinePlayersTitle">
-                    <header class="player-list-header">
-                        <h3 id="onlinePlayersTitle" tabindex="-1">Online players</h3>
-                        <span class="player-count" hidden></span>
-                    </header>
-                    <ul class="player-list"></ul>
-                    <div class="player-buttons player-pager" hidden></div>
-                </section>
-                <section data-player-list="whitelist" aria-labelledby="whitelistedPlayersTitle">
-                    <header class="player-list-header">
-                        <h3 id="whitelistedPlayersTitle" tabindex="-1">Whitelisted players</h3>
-                        <span class="player-count" hidden></span>
-                    </header>
-                    <ul class="player-list"></ul>
-                    <div class="player-buttons player-pager" hidden></div>
-                </section>
-                <section data-player-list="bans" aria-labelledby="bannedPlayersTitle">
-                    <header class="player-list-header">
-                        <h3 id="bannedPlayersTitle" tabindex="-1">Profile bans</h3>
-                        <span class="player-count" hidden></span>
-                    </header>
-                    <ul class="player-list"></ul>
-                    <div class="player-buttons player-pager" hidden></div>
-                </section>
-            </div>
-        </div>
-        <p id="playerFeedback" class="player-feedback" role="status" aria-atomic="true"></p>
-    </dialog>
-
     <dialog id="healthHistoryDialog" class="workspace-dialog history-dialog" aria-labelledby="healthHistoryTitle">
         <header class="dialog-header">
             <div>
@@ -212,7 +151,6 @@
 
     <div id="toastStack" class="toast-stack" aria-live="polite"></div>
     <script type="module" src="/assets/console.js?v=0.9.0"></script>
-    <script type="module" src="/assets/players.js?v=0.9.0"></script>
     <script type="module" src="/assets/health.js"></script>
     <script type="module" src="/assets/health-history.js?v=0.9.0"></script>
 </body>

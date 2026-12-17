@@ -2,14 +2,22 @@ package dev.dimo.paperwebconsole.web;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
 import dev.dimo.paperwebconsole.WebConsolePlugin;
+import dev.dimo.paperwebconsole.player.HistoryAvailability;
+import dev.dimo.paperwebconsole.player.PaperPlayerRecords;
+import dev.dimo.paperwebconsole.player.PlayerHistory;
+import dev.dimo.paperwebconsole.player.PlayerHistoryStore;
 import io.javalin.http.HttpStatus;
 import io.papermc.paper.ban.BanListType;
+import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -24,9 +32,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerKickEvent;
 
 final class PlayerManagement {
-    private static final int PAGE_SIZE = 25;
-    private static final int MAX_NAME_LENGTH = 64;
     private static final String BAN_REASON = "Banned by a server administrator.";
+    private static final String KICK_REASON = "Disconnected by a server administrator.";
     private static final Comparator<PlayerEntry> DISPLAY_ORDER = Comparator
         .comparing(PlayerEntry::name, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
         .thenComparing(PlayerEntry::uuid);
@@ -34,31 +41,102 @@ final class PlayerManagement {
     private final WebConsolePlugin plugin;
     private final Server server;
     private final Clock clock;
+    private final PlayerHistory history;
     private volatile boolean stopped;
 
-    PlayerManagement(WebConsolePlugin plugin, Clock clock) {
+    PlayerManagement(WebConsolePlugin plugin, Clock clock, PlayerHistory history) {
         this.plugin = plugin;
         this.server = plugin.getServer();
         this.clock = clock;
+        this.history = history;
     }
 
     void stop() {
         stopped = true;
     }
 
-    CompletableFuture<Snapshot> read(Runnable authorize, int onlinePage, int whitelistPage, int bansPage) {
-        return onMainThread(authorize, () -> {
-            List<PlayerEntry> online = server.getOnlinePlayers().stream().map(PlayerManagement::entry).toList();
-            List<PlayerEntry> whitelist = server.getWhitelistedPlayers().stream().map(PlayerManagement::entry).toList();
-            Instant now = clock.instant();
-            List<PlayerEntry> bans = banList().<BanEntry<PlayerProfile>>getEntries().stream()
-                .filter(entry -> isActive(entry, now))
-                .map(BanEntry::getBanTarget)
-                .map(profile -> new PlayerEntry(profile.getId(), displayName(profile.getName())))
-                .toList();
-            return new Snapshot(server.getOnlineMode(), server.hasWhitelist(), page(online, onlinePage),
-                page(whitelist, whitelistPage), page(bans, bansPage));
+    CompletableFuture<Snapshot> read(Runnable authorize, int onlinePage, int whitelistPage, int bansPage,
+                                      PlayerDirectory.Query query) {
+        return onMainThread(authorize, this::readNativeProfiles).thenApplyAsync(nativeProfiles -> {
+            var paperRecords = history.paperAvailability();
+            var tracking = history.trackingAvailability();
+            Set<UUID> candidates = switch (query.filter()) {
+                case ONLINE -> nativeProfiles.online().keySet();
+                case WHITELIST -> nativeProfiles.whitelist().keySet();
+                case BANNED -> nativeProfiles.bans().keySet();
+                case PLAYED, OFFLINE -> {
+                    Set<UUID> known = history.knownPlayers();
+                    known.addAll(nativeProfiles.online().keySet());
+                    yield known;
+                }
+            };
+            var entries = candidates.stream().map(uuid -> directoryEntry(nativeProfiles, uuid, history.profile(uuid)));
+            var directory = PlayerDirectory.search(entries, query);
+            return new Snapshot(nativeProfiles.onlineMode(), nativeProfiles.whitelistEnabled(),
+                page(nativeProfiles.online().values(), onlinePage), page(nativeProfiles.whitelist().values(), whitelistPage),
+                page(nativeProfiles.bans().values(), bansPage), directory, paperRecords, tracking);
         });
+    }
+
+    CompletableFuture<Detail> detail(Runnable authorize, UUID uuid, int requestedPage) {
+        return onMainThread(authorize, this::readNativeProfiles).thenApplyAsync(nativeProfiles -> {
+            var profile = history.profile(uuid);
+            var entry = directoryEntry(nativeProfiles, uuid, profile);
+            if (!entry.played() && !entry.whitelisted() && !entry.banned()) {
+                throw new Rejected(HttpStatus.NOT_FOUND, "No player record found for that UUID.");
+            }
+            return detail(entry, profile, requestedPage);
+        });
+    }
+
+    private Detail detail(PlayerDirectory.Entry entry, PlayerHistory.Profile profile, int requestedPage) {
+        try {
+            var timeline = history.timeline(entry.uuid());
+            var availability = history.trackingAvailability();
+            if (profile.tracked() != null && timeline.sessions().isEmpty()) {
+                availability = HistoryAvailability.UNAVAILABLE;
+            }
+            return new Detail(entry, profile.paper(), timeline.firstTrackedJoinAt(), timeline.truncated(),
+                PlayerDirectory.page(timeline.sessions(), requestedPage), history.paperAvailability(), availability,
+                history.archivedLogins(entry.uuid(), timeline.firstTrackedJoinAt()), history.archivesPartial());
+        } catch (IOException exception) {
+            return new Detail(entry, profile.paper(), null, false, PlayerDirectory.page(List.of(), 1),
+                history.paperAvailability(), HistoryAvailability.UNAVAILABLE, history.archivedLogins(entry.uuid(), null), history.archivesPartial());
+        }
+    }
+
+    private NativeProfiles readNativeProfiles() {
+        List<PlayerEntry> online = server.getOnlinePlayers().stream().filter(Player::isConnected).map(PlayerManagement::entry).toList();
+        List<PlayerEntry> whitelist = server.getWhitelistedPlayers().stream().map(PlayerManagement::entry).toList();
+        Instant now = clock.instant();
+        List<PlayerEntry> bans = banList().<BanEntry<PlayerProfile>>getEntries().stream()
+            .filter(entry -> isActive(entry, now))
+            .map(BanEntry::getBanTarget)
+            .filter(profile -> profile.getId() != null)
+            .map(profile -> new PlayerEntry(profile.getId(), PlayerHistoryStore.displayName(profile.getName())))
+            .toList();
+        return new NativeProfiles(server.getOnlineMode(), server.hasWhitelist(), index(online), index(whitelist), index(bans));
+    }
+
+    private static PlayerDirectory.Entry directoryEntry(NativeProfiles nativeProfiles, UUID uuid, PlayerHistory.Profile profile) {
+        PlayerEntry online = nativeProfiles.online().get(uuid);
+        PlayerEntry whitelisted = nativeProfiles.whitelist().get(uuid);
+        PlayerEntry banned = nativeProfiles.bans().get(uuid);
+        String name = online == null ? profile.name() : online.name();
+        if (name == null && whitelisted != null) {
+            name = whitelisted.name();
+        }
+        if (name == null && banned != null) {
+            name = banned.name();
+        }
+        var latest = PlayerDirectory.lastSeen(profile.tracked(), profile.paper());
+        var archiveAt = profile.archivedLoginAt();
+        if (archiveAt != null && (latest == null || latest.source() == PlayerDirectory.Source.FILE_METADATA
+                || (profile.tracked() == null && archiveAt > latest.at()))) {
+            latest = new PlayerDirectory.Activity(archiveAt, PlayerDirectory.Source.ARCHIVED_LOGIN);
+        }
+        return new PlayerDirectory.Entry(uuid, name, online != null, online != null || profile.known(),
+            whitelisted != null, banned != null, latest);
     }
 
     CompletableFuture<String> change(Runnable authorize, PlayerAction action, String clientIp) {
@@ -66,17 +144,14 @@ final class PlayerManagement {
             case WHITELIST_SET -> CompletableFuture.completedFuture(setWhitelist(action.enabled(), clientIp));
             case WHITELIST_REMOVE -> CompletableFuture.completedFuture(removeWhitelist(action.uuid(), clientIp));
             case UNBAN -> CompletableFuture.completedFuture(unban(action.uuid(), clientIp));
+            case KICK -> CompletableFuture.completedFuture(kick(action.uuid(), clientIp));
             case WHITELIST_ADD, BAN -> addOrBan(authorize, action, clientIp);
         }).thenCompose(result -> result);
     }
 
     private CompletableFuture<String> addOrBan(Runnable authorize, PlayerAction action, String clientIp) {
         if (action.uuid() != null) {
-            Player live = server.getPlayer(action.uuid());
-            if (live == null) {
-                throw new Rejected(HttpStatus.NOT_FOUND, "That player has disconnected. Try their username.");
-            }
-            return CompletableFuture.completedFuture(addOrBanKnown(action.type(), live, clientIp));
+            return CompletableFuture.completedFuture(addOrBanExact(action.type(), action.uuid(), clientIp));
         }
 
         String name = action.name();
@@ -96,6 +171,41 @@ final class PlayerManagement {
 
         return server.createProfileExact(null, name).update().orTimeout(8, TimeUnit.SECONDS)
             .thenCompose(profile -> onMainThread(authorize, () -> applyLookup(action, profile, clientIp)));
+    }
+
+    private String addOrBanExact(PlayerAction.Type type, UUID uuid, String clientIp) {
+        Player live = server.getPlayer(uuid);
+        if (live != null) {
+            return addOrBanKnown(type, live, clientIp);
+        }
+        var profile = history.profile(uuid);
+        OfflinePlayer whitelistEntry = server.getWhitelistedPlayers().stream()
+            .filter(player -> uuid.equals(player.getUniqueId())).findFirst().orElse(null);
+        PlayerProfile banEntry = activeBan(uuid);
+        if (!profile.known() && whitelistEntry == null && banEntry == null) {
+            throw new Rejected(HttpStatus.NOT_FOUND, "No stored profile found for that UUID.");
+        }
+        String name = profile.name();
+        if (name == null && whitelistEntry != null) {
+            name = profileName(whitelistEntry);
+        }
+        if (name == null && banEntry != null) {
+            name = banEntry.getName();
+        }
+        if (type == PlayerAction.Type.BAN) {
+            return ban(server.createProfileExact(uuid, PlayerAction.isUsername(name) ? name : null), clientIp);
+        }
+        if (whitelistEntry != null) {
+            return "Profile is already on the whitelist.";
+        }
+        if (PlayerAction.isUsername(name)) {
+            OfflinePlayer cached = server.getOfflinePlayerIfCached(name);
+            if (cached != null && uuid.equals(cached.getUniqueId())) {
+                return addWhitelist(cached, clientIp);
+            }
+        }
+        // Paper's native whitelist is keyed by UUID. A name lookup can return a different account.
+        return addWhitelist(server.getOfflinePlayer(uuid), clientIp);
     }
 
     private OfflinePlayer findKnownPlayer(String name, boolean onlineMode) {
@@ -187,17 +297,33 @@ final class PlayerManagement {
     }
 
     private String unban(UUID uuid, String clientIp) {
-        ProfileBanList bans = banList();
+        PlayerProfile profile = activeBan(uuid);
+        if (profile == null) {
+            throw new Rejected(HttpStatus.NOT_FOUND, "That profile is no longer banned.");
+        }
+        banList().pardon(profile);
+        audit(clientIp, "unbanned " + uuid);
+        return "Profile unbanned.";
+    }
+
+    private PlayerProfile activeBan(UUID uuid) {
         Instant now = clock.instant();
-        PlayerProfile profile = bans.<BanEntry<PlayerProfile>>getEntries().stream()
+        return banList().<BanEntry<PlayerProfile>>getEntries().stream()
             .filter(entry -> isActive(entry, now))
             .map(BanEntry::getBanTarget)
             .filter(target -> uuid.equals(target.getId()))
             .findFirst()
-            .orElseThrow(() -> new Rejected(HttpStatus.NOT_FOUND, "That profile is no longer banned."));
-        bans.pardon(profile);
-        audit(clientIp, "unbanned " + uuid);
-        return "Profile unbanned.";
+            .orElse(null);
+    }
+
+    private String kick(UUID uuid, String clientIp) {
+        Player player = server.getPlayer(uuid);
+        if (player == null || !player.isConnected()) {
+            throw new Rejected(HttpStatus.NOT_FOUND, "That player is no longer connected.");
+        }
+        audit(clientIp, "requested a kick for " + uuid);
+        player.kick(Component.text(KICK_REASON), PlayerKickEvent.Cause.PLUGIN);
+        return "Kick requested.";
     }
 
     private ProfileBanList banList() {
@@ -241,28 +367,41 @@ final class PlayerManagement {
     }
 
     private static PlayerEntry entry(OfflinePlayer player) {
-        return new PlayerEntry(player.getUniqueId(), displayName(player.getName()));
+        return new PlayerEntry(player.getUniqueId(), PlayerHistoryStore.displayName(profileName(player)));
     }
 
-    private static String displayName(String name) {
-        return name == null || name.isBlank() ? null : name.substring(0, Math.min(name.length(), MAX_NAME_LENGTH));
+    private static String profileName(OfflinePlayer player) {
+        return player instanceof Player ? player.getName() : player.getPlayerProfile().getName();
     }
 
-    private static Page page(Collection<PlayerEntry> entries, int requestedPage) {
-        int pageCount = Math.max(1, Math.ceilDiv(entries.size(), PAGE_SIZE));
-        int page = Math.min(requestedPage, pageCount);
-        List<PlayerEntry> items = entries.stream().sorted(DISPLAY_ORDER)
-            .skip((long) (page - 1) * PAGE_SIZE).limit(PAGE_SIZE).toList();
-        return new Page(page, pageCount, entries.size(), items);
+    private static Map<UUID, PlayerEntry> index(List<PlayerEntry> players) {
+        Map<UUID, PlayerEntry> result = new HashMap<>();
+        for (PlayerEntry player : players) {
+            result.put(player.uuid(), player);
+        }
+        return result;
     }
 
-    record Snapshot(boolean onlineMode, boolean whitelistEnabled, Page online, Page whitelist, Page bans) {
+    private static PlayerDirectory.Page<PlayerEntry> page(Collection<PlayerEntry> entries, int requestedPage) {
+        return PlayerDirectory.page(entries.stream().sorted(DISPLAY_ORDER).toList(), requestedPage);
     }
 
-    record Page(int page, int pageCount, int total, List<PlayerEntry> items) {
+    record Snapshot(boolean onlineMode, boolean whitelistEnabled, PlayerDirectory.Page<PlayerEntry> online,
+                    PlayerDirectory.Page<PlayerEntry> whitelist, PlayerDirectory.Page<PlayerEntry> bans,
+                    PlayerDirectory.Page<PlayerDirectory.Entry> directory, HistoryAvailability paperRecords,
+                    HistoryAvailability tracking) {
+    }
+
+    record Detail(PlayerDirectory.Entry player, PaperPlayerRecords.Metadata paper, Long firstTrackedJoinAt,
+                  boolean truncated, PlayerDirectory.Page<PlayerHistoryStore.Session> sessions,
+                  HistoryAvailability paperRecords, HistoryAvailability tracking, List<Long> archivedLogins, boolean archivesPartial) {
     }
 
     record PlayerEntry(UUID uuid, String name) {
+    }
+
+    private record NativeProfiles(boolean onlineMode, boolean whitelistEnabled, Map<UUID, PlayerEntry> online,
+                                  Map<UUID, PlayerEntry> whitelist, Map<UUID, PlayerEntry> bans) {
     }
 
     static final class Rejected extends RuntimeException {

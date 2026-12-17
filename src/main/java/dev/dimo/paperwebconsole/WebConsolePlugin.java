@@ -8,6 +8,7 @@ import dev.dimo.paperwebconsole.console.ConsoleBuffer;
 import dev.dimo.paperwebconsole.console.ConsoleEntry;
 import dev.dimo.paperwebconsole.console.ConsoleLineParser;
 import dev.dimo.paperwebconsole.console.LogTailer;
+import dev.dimo.paperwebconsole.player.PlayerHistory;
 import dev.dimo.paperwebconsole.web.WebConsoleServer;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -30,6 +31,7 @@ public final class WebConsolePlugin extends JavaPlugin {
     private ConsoleBuffer consoleBuffer;
     private AuthManager authManager;
     private LogTailer logTailer;
+    private PlayerHistory playerHistory;
     private WebConsoleServer webConsoleServer;
 
     @Override
@@ -38,6 +40,8 @@ public final class WebConsolePlugin extends JavaPlugin {
         registerCommands();
 
         try {
+            playerHistory = new PlayerHistory(this, clock);
+            playerHistory.start();
             startRuntime();
         } catch (Exception exception) {
             getLogger().log(Level.SEVERE, "Unable to start the web console plugin.", exception);
@@ -47,7 +51,15 @@ public final class WebConsolePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        stopRuntime();
+        long stoppedAt = clock.millis();
+        try {
+            stopRuntime();
+        } finally {
+            if (playerHistory != null) {
+                playerHistory.stop(stoppedAt);
+                playerHistory = null;
+            }
+        }
     }
 
     public synchronized boolean reloadRuntime() {
@@ -145,7 +157,7 @@ public final class WebConsolePlugin extends JavaPlugin {
         );
         logTailer.start();
 
-        webConsoleServer = new WebConsoleServer(this, configuration, authManager, consoleBuffer, clock);
+        webConsoleServer = new WebConsoleServer(this, configuration, authManager, consoleBuffer, clock, playerHistory);
         webConsoleServer.start();
 
         handleConsoleEntry(consoleLineParser.statusEntry("Web console listening on " + currentBaseUrl(), Instant.now(clock)));

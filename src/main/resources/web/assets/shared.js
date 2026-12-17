@@ -15,7 +15,9 @@ export async function fetchJson(url, options = {}) {
     }
 
     if (!response.ok) {
-        throw new Error(payload?.message ?? `Request failed with status ${response.status}`);
+        const error = new Error(payload?.message ?? `Request failed with status ${response.status}`);
+        error.status = response.status;
+        throw error;
     }
 
     return payload;

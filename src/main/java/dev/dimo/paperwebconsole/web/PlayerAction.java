@@ -24,6 +24,7 @@ record PlayerAction(Type type, String name, UUID uuid, Boolean enabled) {
             case "whitelist-set" -> Type.WHITELIST_SET;
             case "ban" -> Type.BAN;
             case "unban" -> Type.UNBAN;
+            case "kick" -> Type.KICK;
             default -> throw new IllegalArgumentException("Unknown player management action.");
         };
         if (fields.size() != 2) {
@@ -37,18 +38,22 @@ record PlayerAction(Type type, String name, UUID uuid, Boolean enabled) {
                 }
                 yield new PlayerAction(type, null, null, enabled.getAsBoolean());
             }
-            case WHITELIST_REMOVE, UNBAN -> new PlayerAction(type, null, readUuid(fields), null);
+            case WHITELIST_REMOVE, UNBAN, KICK -> new PlayerAction(type, null, uuid(string(fields, "uuid")), null);
             case WHITELIST_ADD, BAN -> {
                 if (fields.containsKey("uuid")) {
-                    yield new PlayerAction(type, null, readUuid(fields), null);
+                    yield new PlayerAction(type, null, uuid(string(fields, "uuid")), null);
                 }
                 String name = string(fields, "name");
-                if (!NAME.matcher(name).matches()) {
+                if (!isUsername(name)) {
                     throw new IllegalArgumentException("Enter a username of 1–16 letters, digits, or underscores.");
                 }
                 yield new PlayerAction(type, name, null, null);
             }
         };
+    }
+
+    static boolean isUsername(String name) {
+        return name != null && NAME.matcher(name).matches();
     }
 
     static int pageNumber(String value) {
@@ -100,8 +105,7 @@ record PlayerAction(Type type, String name, UUID uuid, Boolean enabled) {
         return value.getAsString();
     }
 
-    private static UUID readUuid(Map<String, JsonPrimitive> fields) {
-        String value = string(fields, "uuid");
+    static UUID uuid(String value) {
         if (!UUID_TEXT.matcher(value).matches()) {
             throw new IllegalArgumentException("Select a profile with a valid UUID.");
         }
@@ -113,6 +117,7 @@ record PlayerAction(Type type, String name, UUID uuid, Boolean enabled) {
         WHITELIST_REMOVE,
         WHITELIST_SET,
         BAN,
-        UNBAN
+        UNBAN,
+        KICK
     }
 }

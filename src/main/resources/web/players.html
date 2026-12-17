@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#221f1c">
+    <meta name="robots" content="noindex,nofollow">
+    <title>Players | Paper Web Console</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+    <link rel="stylesheet" href="/assets/styles.css?v=0.10.0">
+    <link rel="stylesheet" href="/assets/players.css?v=0.10.0">
+</head>
+<body class="page players-page">
+    <div class="players-shell">
+        <header class="app-header">
+            <div class="brand-lockup">
+                <img class="brand-mark" src="/assets/favicon.svg" alt="">
+                <span class="brand-name">Paper Web Console</span>
+            </div>
+            <nav class="app-actions" aria-label="Workspace">
+                <a class="secondary-button button-link" href="/">Console</a>
+                <button id="playerLogout" class="secondary-button quiet-button" type="button">Log out</button>
+            </nav>
+        </header>
+
+        <main>
+            <div class="players-heading">
+                <div>
+                    <h1>Players</h1>
+                    <p id="onlineOverview" class="online-overview" data-tone="unknown">Checking connections…</p>
+                </div>
+                <button id="refreshPlayers" class="secondary-button" type="button">Refresh</button>
+            </div>
+            <p id="playerFeedback" class="player-feedback" role="status" hidden></p>
+
+            <div class="players-workspace">
+                <aside class="access-rail" aria-label="Server access">
+                    <details id="accessSettings" class="access-settings">
+                        <summary>Server access</summary>
+                        <div class="access-body">
+                            <div class="whitelist-setting">
+                                <div>
+                                    <h2>Server whitelist</h2>
+                                    <p id="whitelistState" class="player-note">Unavailable</p>
+                                </div>
+                                <button id="setWhitelist" class="secondary-button" type="button" disabled>Set whitelist</button>
+                            </div>
+                            <form id="playerForm" class="player-form">
+                                <fieldset id="playerFormFields" disabled>
+                                    <label class="field" for="playerName">
+                                        <span>Minecraft username</span>
+                                        <input id="playerName" type="text" maxlength="16" pattern="[A-Za-z0-9_]{1,16}"
+                                            required autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="playerNameHint">
+                                    </label>
+                                    <p id="playerNameHint" class="player-note">Use a username to manage access before a player's first join.</p>
+                                    <div class="player-buttons">
+                                        <button class="primary-button" type="submit" value="whitelist-add">Add to whitelist</button>
+                                        <button class="secondary-button" type="submit" value="ban">Ban</button>
+                                    </div>
+                                </fieldset>
+                            </form>
+                        </div>
+                    </details>
+                </aside>
+
+                <section class="player-directory" aria-labelledby="directoryTitle">
+                    <h2 id="directoryTitle" class="visually-hidden">Player directory</h2>
+                    <div class="player-views" role="group" aria-label="Player lists">
+                        <button type="button" data-view="played" aria-pressed="true">Directory</button>
+                        <button type="button" data-view="whitelist" aria-pressed="false">Whitelist</button>
+                        <button type="button" data-view="banned" aria-pressed="false">Bans</button>
+                    </div>
+                    <form id="playerSearchForm" class="player-search" role="search" aria-label="Find players">
+                        <label class="field" for="playerSearch">
+                            <span class="visually-hidden">Find by name or UUID</span>
+                            <input id="playerSearch" type="search" placeholder="Find by name or UUID" maxlength="64"
+                                autocomplete="off" autocapitalize="off" spellcheck="false">
+                        </label>
+                        <label id="playerFilterField" class="field" for="playerFilter">
+                            <span class="visually-hidden">Connection status</span>
+                            <select id="playerFilter">
+                                <option value="played">All statuses</option>
+                                <option value="online">Online</option>
+                                <option value="offline">Offline</option>
+                            </select>
+                        </label>
+                    </form>
+                    <p id="playerCoverage" class="player-note directory-coverage" role="status" hidden></p>
+                    <div id="directoryResults" class="directory-results" aria-busy="true">
+                        <div id="directoryColumns" class="directory-columns" aria-hidden="true" hidden>
+                            <span>Player</span><span>Status</span><span>Last seen</span><span></span>
+                        </div>
+                        <ul id="playerRows" class="directory-rows" aria-label="Players"></ul>
+                        <p id="playerEmpty" class="directory-empty" role="status">Loading players…</p>
+                        <nav id="playerPager" class="directory-pager" aria-label="Player result pages" hidden>
+                            <button id="previousPlayers" class="secondary-button" type="button" aria-label="Previous page of players">Previous</button>
+                            <span id="playerPage" role="status"></span>
+                            <button id="nextPlayers" class="secondary-button" type="button" aria-label="Next page of players">Next</button>
+                        </nav>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <dialog id="playerDetail" class="workspace-dialog profile-dialog" aria-labelledby="profileName">
+        <header class="dialog-header">
+            <div>
+                <h2 id="profileName" tabindex="-1">Player profile</h2>
+                <p id="profileUuid" class="profile-uuid"></p>
+            </div>
+            <form method="dialog">
+                <button type="submit" class="secondary-button" autofocus>Close</button>
+            </form>
+        </header>
+        <div class="dialog-body profile-body">
+            <div id="profileControls" class="profile-controls" hidden>
+                <p id="profileState"></p>
+                <div id="profileActions" class="player-buttons" role="group" aria-label="Profile actions"></div>
+            </div>
+            <p id="profileFeedback" class="player-feedback" role="status" hidden></p>
+            <section id="paperActivity" class="profile-section" aria-labelledby="paperActivityTitle" hidden>
+                <h3 id="paperActivityTitle">Saved Paper activity</h3>
+                <dl id="paperDates" class="paper-dates"></dl>
+                <p id="paperDatesEmpty" class="player-note" hidden></p>
+            </section>
+            <section class="profile-section" aria-labelledby="sessionTitle">
+                <h3 id="sessionTitle">Session timeline</h3>
+                <p id="sessionNote" class="player-note" role="status">Loading sessions…</p>
+                <ol id="sessionRows" class="session-list"></ol>
+                <nav id="sessionPager" class="directory-pager" aria-label="Session pages" hidden>
+                    <button id="previousSessions" class="secondary-button" type="button" aria-label="Newer sessions">Newer</button>
+                    <span id="sessionPage" role="status"></span>
+                    <button id="nextSessions" class="secondary-button" type="button" aria-label="Older sessions">Older</button>
+                </nav>
+            </section>
+            <details id="archiveActivity" class="profile-section archived-activity" hidden>
+                <summary id="archiveTitle">Archived sign-ins</summary>
+                <p id="archiveNote" class="player-note"></p>
+                <ol id="archiveRows" class="session-list"></ol>
+                <button id="archiveMore" class="secondary-button" type="button" hidden>Show older sign-ins</button>
+            </details>
+        </div>
+    </dialog>
+
+    <script type="module" src="/assets/players.js?v=0.10.0"></script>
+</body>
+</html>

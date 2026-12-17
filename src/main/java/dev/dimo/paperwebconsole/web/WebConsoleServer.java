@@ -10,6 +10,7 @@ import dev.dimo.paperwebconsole.auth.SessionInfo;
 import dev.dimo.paperwebconsole.config.PluginConfiguration;
 import dev.dimo.paperwebconsole.console.ConsoleBuffer;
 import dev.dimo.paperwebconsole.console.ConsoleEntry;
+import dev.dimo.paperwebconsole.player.PlayerHistory;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
 import io.javalin.http.HttpStatus;
@@ -56,13 +57,14 @@ public final class WebConsoleServer {
         PluginConfiguration configuration,
         AuthManager authManager,
         ConsoleBuffer consoleBuffer,
-        Clock clock
+        Clock clock,
+        PlayerHistory playerHistory
     ) {
         this.plugin = plugin;
         this.configuration = configuration;
         this.authManager = authManager;
         this.consoleBuffer = consoleBuffer;
-        this.playerManagement = new PlayerManagement(plugin, clock);
+        this.playerManagement = new PlayerManagement(plugin, clock, playerHistory);
         this.health = new ServerHealth(plugin.getServer(), clock);
         this.healthHistory = new HealthHistory(clock);
     }
@@ -84,7 +86,8 @@ public final class WebConsoleServer {
                 }
             });
 
-            config.routes.get("/", this::handleIndexPage);
+            config.routes.get("/", ctx -> serveAdminPage(ctx, "/web/index.html"));
+            config.routes.get("/players", ctx -> serveAdminPage(ctx, "/web/players.html"));
             config.routes.get("/login", this::handleLoginPage);
             config.routes.get("/setup", this::handleSetupPage);
             config.routes.get("/api/status", this::handleStatus);
@@ -100,6 +103,7 @@ public final class WebConsoleServer {
             config.routes.post("/api/auth/logout", this::handleLogout);
             config.routes.post("/api/setup", this::handleSetup);
             config.routes.get("/api/players", this::handlePlayers);
+            config.routes.get("/api/players/{uuid}", this::handlePlayerDetail);
             config.routes.post("/api/players", this::handlePlayerAction);
 
             config.routes.wsBeforeUpgrade("/ws/console", ctx -> {
@@ -203,7 +207,7 @@ public final class WebConsoleServer {
         webSocketClients.clear();
     }
 
-    private void handleIndexPage(Context ctx) {
+    private void serveAdminPage(Context ctx, String resource) {
         if (!authManager.isConfigured()) {
             ctx.redirect("/setup");
             return;
@@ -214,7 +218,7 @@ public final class WebConsoleServer {
             return;
         }
 
-        ctx.html(readResource("/web/index.html"));
+        ctx.html(readResource(resource));
     }
 
     private void handleLoginPage(Context ctx) {
@@ -293,7 +297,17 @@ public final class WebConsoleServer {
         int onlinePage = PlayerAction.pageNumber(ctx.queryParam("onlinePage"));
         int whitelistPage = PlayerAction.pageNumber(ctx.queryParam("whitelistPage"));
         int bansPage = PlayerAction.pageNumber(ctx.queryParam("bansPage"));
-        writePlayerResponse(ctx, playerManagement.read(playerAuthorization(session, ctx.ip()), onlinePage, whitelistPage, bansPage));
+        var query = PlayerDirectory.Query.parse(ctx.queryParam("page"), ctx.queryParam("q"), ctx.queryParam("filter"));
+        Runnable authorize = playerAuthorization(session, ctx.ip());
+        writePlayerResponse(ctx, playerManagement.read(authorize, onlinePage, whitelistPage, bansPage, query), authorize);
+    }
+
+    private void handlePlayerDetail(Context ctx) {
+        SessionInfo session = requireSession(ctx);
+        var uuid = PlayerAction.uuid(ctx.pathParam("uuid"));
+        int page = PlayerAction.pageNumber(ctx.queryParam("page"));
+        Runnable authorize = playerAuthorization(session, ctx.ip());
+        writePlayerResponse(ctx, playerManagement.detail(authorize, uuid, page), authorize);
     }
 
     private void handlePlayerAction(Context ctx) throws IOException {
@@ -315,8 +329,9 @@ public final class WebConsoleServer {
 
         PlayerAction action = PlayerAction.parse(new String(body, StandardCharsets.UTF_8));
         String clientIp = ctx.ip();
-        writePlayerResponse(ctx, playerManagement.change(playerAuthorization(session, clientIp), action, clientIp)
-            .thenApply(message -> new BasicResponse(true, message)));
+        Runnable authorize = playerAuthorization(session, clientIp);
+        writePlayerResponse(ctx, playerManagement.change(authorize, action, clientIp)
+            .thenApply(message -> new BasicResponse(true, message)), authorize);
     }
 
     private Runnable playerAuthorization(SessionInfo session, String clientIp) {
@@ -327,8 +342,14 @@ public final class WebConsoleServer {
         };
     }
 
-    private void writePlayerResponse(Context ctx, CompletableFuture<?> result) {
+    private void writePlayerResponse(Context ctx, CompletableFuture<?> result, Runnable authorize) {
         ctx.future(() -> result.handleAsync((payload, failure) -> {
+            try {
+                authorize.run();
+            } catch (PlayerManagement.Rejected rejected) {
+                writeJson(ctx, rejected.status, new BasicResponse(false, rejected.getMessage()));
+                return null;
+            }
             if (failure == null) {
                 writeJson(ctx, HttpStatus.OK, payload);
                 return null;
@@ -406,10 +427,16 @@ public final class WebConsoleServer {
     }
 
     private void applySecurityHeaders(Context ctx) {
-        ctx.header("Cache-Control", ctx.path().startsWith("/assets/") ? "public, max-age=86400" : "no-store");
+        boolean playerRoute = ctx.path().equals("/players") || ctx.path().equals("/api/players") || ctx.path().startsWith("/api/players/");
+        if (playerRoute) {
+            ctx.header("Cache-Control", "private, no-store");
+            ctx.header("X-Robots-Tag", "noindex, nofollow");
+        } else {
+            ctx.header("Cache-Control", ctx.path().startsWith("/assets/") ? "public, max-age=86400" : "no-store");
+        }
         ctx.header("X-Content-Type-Options", "nosniff");
         ctx.header("X-Frame-Options", "DENY");
-        ctx.header("Referrer-Policy", "same-origin");
+        ctx.header("Referrer-Policy", playerRoute ? "no-referrer" : "same-origin");
         ctx.header("Cross-Origin-Resource-Policy", "same-origin");
         ctx.header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' ws:; img-src 'self' data:; font-src 'self'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
     }

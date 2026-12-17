@@ -93,6 +93,8 @@ button, input, textarea { font: inherit; }
     color: var(--accent-ink);
 }
 
+.button-link { text-decoration: none; }
+
 .quiet-button {
     background: transparent;
     border-color: transparent;
@@ -109,7 +111,7 @@ button:disabled {
 .primary-button:disabled { background: #392e27; color: #c9b0a0; }
 
 @media (hover: hover) {
-    :is(.secondary-button, .console-line-copy):enabled:hover { background: var(--surface-hover); }
+    .button-link:hover, :is(.secondary-button, .console-line-copy):enabled:hover { background: var(--surface-hover); }
     .primary-button:enabled:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 }
 
@@ -179,7 +181,7 @@ button:disabled {
 }
 
 .app-actions { flex: none; }
-.app-actions button { min-width: 4.5rem; }
+.app-actions .secondary-button { min-width: 4.5rem; }
 .mobile-panel-toggle { display: none; }
 
 .terminal-layout {
@@ -192,9 +194,7 @@ button:disabled {
 .terminal-panel,
 .rail-card,
 .auth-card,
-.history-card,
-.player-lists > section,
-.player-controls {
+.history-card {
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--surface);
@@ -222,8 +222,7 @@ button:disabled {
 .terminal-actions { margin-inline-start: auto; gap: var(--space-1); }
 .terminal-actions button { padding-inline: var(--space-2); }
 
-.badge,
-.player-count {
+.badge {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -315,7 +314,7 @@ button:disabled {
 
 .console-line-meta {
     display: grid;
-    grid-template-columns: 4.125rem 3.625rem;
+    grid-template-columns: 10rem 3.625rem;
     gap: var(--space-2);
     padding-block: var(--space-1);
     color: var(--text-muted);
@@ -525,7 +524,6 @@ button:disabled {
 
 .health-note,
 .history-subtitle,
-.player-hint,
 .auth-note {
     color: var(--text-muted);
     font-size: 0.8125rem;
@@ -571,20 +569,11 @@ button:disabled {
     from { opacity: 0; transform: translateY(0.5rem); }
 }
 
-.dialog-header,
-.player-settings,
-.player-buttons,
-.player-list-header {
+.dialog-header {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: var(--space-2);
-}
-
-.dialog-header,
-.player-settings { justify-content: space-between; }
-
-.dialog-header {
+    justify-content: space-between;
     flex: none;
     gap: var(--space-2) var(--space-4);
     padding: var(--space-3) var(--dialog-padding);
@@ -606,86 +595,6 @@ button:disabled {
     scrollbar-width: thin;
     scrollbar-color: var(--control-border) transparent;
 }
-
-.player-controls { padding: var(--space-4); }
-
-.player-settings {
-    border-bottom: 1px solid var(--border);
-    padding-bottom: var(--space-3);
-}
-
-.player-settings h3 { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
-.player-form { padding-top: var(--space-3); }
-
-.player-form fieldset {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: var(--space-3);
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-}
-
-.player-form .field { width: min(100%, 20rem); }
-.player-form .player-hint:not(:empty) { margin-top: var(--space-2); }
-
-.player-lists {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: start;
-    gap: var(--space-3);
-}
-
-.player-lists > section { min-width: 0; overflow: hidden; }
-
-.player-list-header {
-    padding: var(--space-3);
-    justify-content: space-between;
-    border-bottom: 1px solid var(--border);
-}
-
-.player-list-header h3 { min-width: 0; overflow-wrap: anywhere; }
-.player-list-header h3:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
-.player-count { min-width: 1.5rem; font-family: var(--mono); }
-
-.player-list { margin: 0; padding: 0; list-style: none; }
-
-.player-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
-}
-
-.player-row + .player-row { border-top: 1px solid var(--border); }
-.player-row > span { min-width: 0; overflow-wrap: anywhere; font: 0.8125rem/1.45 var(--mono); }
-
-.player-row button { min-height: 2.25rem; font-size: 0.8125rem; }
-.player-list > .player-hint { padding: var(--space-3); }
-
-.player-pager {
-    justify-content: space-between;
-    padding: var(--space-2) var(--space-3);
-    border-top: 1px solid var(--border);
-    color: var(--text-muted);
-    font: 0.75rem/1.5 var(--mono);
-}
-
-.player-feedback {
-    flex: none;
-    padding: var(--space-3) var(--dialog-padding);
-    border-top: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text-soft);
-    font-size: 0.8125rem;
-    overflow-wrap: anywhere;
-}
-
-.player-feedback[data-tone="error"] { color: var(--danger); }
 
 .history-dialog { --dialog-width: 47rem; }
 .history-card { display: grid; gap: var(--space-2); padding: var(--space-4); }
@@ -805,10 +714,6 @@ button:disabled {
     }
 }
 
-@media (max-width: 760px) {
-    .player-lists { grid-template-columns: minmax(0, 1fr); }
-}
-
 @media (max-width: 600px) {
     :root { --control-height: 2.75rem; }
 
@@ -817,7 +722,7 @@ button:disabled {
     .brand-lockup { gap: var(--space-2); }
     .brand-mark { width: 2.125rem; height: 2.125rem; }
     .brand-name { max-width: 11rem; }
-    .app-actions button { min-width: 0; }
+    .app-actions .secondary-button { min-width: 0; }
     .terminal-header { padding-block: var(--space-1); }
     .terminal-title { gap: var(--space-2); }
     .terminal-title h1 { font-size: 1.125rem; }
@@ -862,9 +767,7 @@ button:disabled {
         padding-inline: max(var(--dialog-padding), var(--safe-left)) max(var(--dialog-padding), var(--safe-right));
     }
 
-    .player-controls, .history-card { padding: var(--space-3); }
-    .player-form .field { width: 100%; }
-    .player-row button { min-height: 2.75rem; }
+    .history-card { padding: var(--space-3); }
 }
 
 @media (max-width: 350px) {
@@ -876,7 +779,7 @@ button:disabled {
 
 @media (pointer: coarse) {
     :root { --control-height: 2.75rem; }
-    .player-row button, .console-line-copy { min-height: 2.75rem; }
+    .console-line-copy { min-height: 2.75rem; }
     .command-hints { display: none; }
 }
 

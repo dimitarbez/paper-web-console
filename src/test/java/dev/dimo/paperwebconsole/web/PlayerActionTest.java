@@ -27,6 +27,7 @@ class PlayerActionTest {
         assertProfileAction("whitelist-remove", PlayerAction.Type.WHITELIST_REMOVE);
         assertProfileAction("ban", PlayerAction.Type.BAN);
         assertProfileAction("unban", PlayerAction.Type.UNBAN);
+        assertProfileAction("kick", PlayerAction.Type.KICK);
     }
 
     @Test
@@ -56,6 +57,8 @@ class PlayerActionTest {
         "{\"action\":\"whitelist-set\",\"enabled\":1}",
         "{\"action\":\"whitelist-set\"}",
         "{\"action\":\"unban\",\"name\":\"Test_Player\"}",
+        "{\"action\":\"kick\",\"name\":\"Test_Player\"}",
+        "{\"action\":\"kick\",\"uuid\":\"af0fb936-2737-4f03-9f27-07d617bc1702\",\"reason\":\"custom\"}",
         "{\"action\":\"unknown\",\"name\":\"Test_Player\"}",
         "{action:'ban',name:'Test_Player'}",
         "{\"action\":\"ban\",\"name\":\"Test_Player\"} {}"
