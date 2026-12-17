@@ -13,7 +13,7 @@
     <meta property="og:image" content="/assets/favicon.svg">
     <meta name="twitter:card" content="summary">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-    <link rel="stylesheet" href="/assets/styles.css?v=0.7.0">
+    <link rel="stylesheet" href="/assets/styles.css?v=0.9.0">
 </head>
 <body class="page console-page">
     <div class="app-shell">
@@ -42,9 +42,10 @@
                 </header>
 
                 <div class="console-viewport">
+                    <a class="skip-to-command" href="#commandInput">Skip to command input</a>
+                    <button id="scrollBadge" class="secondary-button resume-button" type="button" hidden>Jump to live <span aria-hidden="true">↓</span></button>
                     <div id="consoleOutput" class="console-output" role="log" aria-label="Server log" tabindex="0"></div>
                     <p id="consolePlaceholder" class="console-placeholder">Waiting for console output…</p>
-                    <button id="scrollBadge" class="secondary-button resume-button" type="button" hidden>Jump to live <span aria-hidden="true">↓</span></button>
                 </div>
 
                 <div class="composer">
@@ -191,7 +192,7 @@
                 <button class="secondary-button" type="submit" autofocus>Close</button>
             </form>
         </header>
-        <div class="dialog-body history-body">
+        <div class="dialog-body history-body" role="region" aria-label="Health history charts" tabindex="0">
             <p id="healthHistoryStatus" class="history-status" role="status">Loading health history…</p>
             <section class="history-card" aria-labelledby="tickHistoryTitle">
                 <h3 id="tickHistoryTitle">Average tick time</h3>
@@ -210,9 +211,9 @@
     </dialog>
 
     <div id="toastStack" class="toast-stack" aria-live="polite"></div>
-    <script type="module" src="/assets/console.js?v=0.7.0"></script>
-    <script type="module" src="/assets/players.js?v=0.7.0"></script>
+    <script type="module" src="/assets/console.js?v=0.9.0"></script>
+    <script type="module" src="/assets/players.js?v=0.9.0"></script>
     <script type="module" src="/assets/health.js"></script>
-    <script type="module" src="/assets/health-history.js?v=0.7.0"></script>
+    <script type="module" src="/assets/health-history.js?v=0.9.0"></script>
 </body>
 </html>

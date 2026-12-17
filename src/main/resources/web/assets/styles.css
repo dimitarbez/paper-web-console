@@ -6,7 +6,7 @@
     --surface-hover: #3b352f;
     --terminal: #191815;
     --border: #484039;
-    --control-border: #716357;
+    --control-border: #817165;
     --text: #f6f0e8;
     --text-soft: #ded3c6;
     --text-muted: #b5a89b;
@@ -105,6 +105,8 @@ button:disabled {
     background: var(--surface);
     color: var(--text-muted);
 }
+
+.primary-button:disabled { background: #392e27; color: #c9b0a0; }
 
 @media (hover: hover) {
     :is(.secondary-button, .console-line-copy):enabled:hover { background: var(--surface-hover); }
@@ -269,6 +271,18 @@ button:disabled {
 
 .console-output:focus-visible { outline-offset: -2px; }
 
+.skip-to-command {
+    position: absolute;
+    inset: var(--space-2) auto auto var(--panel-padding);
+    z-index: 1;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--control-radius);
+    background: var(--surface-raised);
+    color: var(--text);
+}
+
+.skip-to-command:not(:focus) { clip-path: inset(50%); }
+
 .console-placeholder {
     position: absolute;
     inset: var(--space-5) var(--panel-padding) auto;
@@ -337,6 +351,11 @@ button:disabled {
     background: transparent;
     color: var(--text-muted);
     font: 600 0.75rem var(--sans);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .console-line-copy { opacity: 0; }
+    .console-line:is(:hover, :focus-within) .console-line-copy { opacity: 1; }
 }
 
 .resume-button {
@@ -628,6 +647,7 @@ button:disabled {
 }
 
 .player-list-header h3 { min-width: 0; overflow-wrap: anywhere; }
+.player-list-header h3:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 .player-count { min-width: 1.5rem; font-family: var(--mono); }
 
 .player-list { margin: 0; padding: 0; list-style: none; }

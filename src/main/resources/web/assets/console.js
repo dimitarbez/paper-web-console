@@ -59,12 +59,19 @@ function hydrateStatus(status) {
 }
 
 function syncRail() {
+    const focused = document.activeElement;
     if (compactLayout.matches) {
         id("drawerBody").append(statusRail);
+        if (statusRail.contains(focused)) panelToggle.focus({ preventScroll: true });
     } else {
+        const wasOpen = drawer.open;
         drawer.close();
         panelToggle.setAttribute("aria-expanded", "false");
         id("railSlot").append(statusRail);
+        if (wasOpen && !id("healthHistoryDialog").open) {
+            const target = statusRail.contains(focused) ? focused : id("openHealthHistory");
+            target.focus({ preventScroll: true });
+        }
     }
 }
 
@@ -139,7 +146,7 @@ function renderLine(entry) {
     const row = document.createElement("article");
     row.className = "console-line";
     row.dataset.source = entry.source;
-    row.dataset.level = entry.level;
+    row.dataset.level = entry.level.toUpperCase();
 
     const metadata = document.createElement("div");
     metadata.className = "console-line-meta";
@@ -340,7 +347,9 @@ panelToggle.addEventListener("click", () => {
 });
 
 drawer.addEventListener("close", () => {
+    if (drawer.open) return;
     panelToggle.setAttribute("aria-expanded", "false");
+    if (compactLayout.matches) panelToggle.focus({ preventScroll: true });
 });
 
 drawer.addEventListener("click", event => {

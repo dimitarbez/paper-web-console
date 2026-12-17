@@ -2,6 +2,7 @@ import { fetchJson } from "/assets/shared.js";
 
 const id = name => document.getElementById(name);
 const dialog = id("healthHistoryDialog");
+const openButton = id("openHealthHistory");
 const status = id("healthHistoryStatus");
 const tickChart = id("tickChart");
 const ramChart = id("ramChart");
@@ -12,15 +13,19 @@ let request;
 let stopped;
 let snapshot = null;
 
-id("openHealthHistory").addEventListener("click", () => {
+openButton.addEventListener("click", () => {
     stopped = false;
     dialog.showModal();
     refresh();
 });
 dialog.addEventListener("close", () => {
+    if (dialog.open) return;
     clearTimeout(timer);
     request?.abort();
     request = null;
+    const drawer = id("healthDrawer");
+    const target = drawer.contains(openButton) && !drawer.open ? id("panelToggle") : openButton;
+    target.focus({ preventScroll: true });
 });
 new ResizeObserver(() => {
     if (dialog.open && snapshot) render(snapshot);

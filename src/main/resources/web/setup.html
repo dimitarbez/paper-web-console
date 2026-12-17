@@ -13,7 +13,7 @@
     <meta property="og:image" content="/assets/favicon.svg">
     <meta name="twitter:card" content="summary">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-    <link rel="stylesheet" href="/assets/styles.css?v=0.7.0">
+    <link rel="stylesheet" href="/assets/styles.css?v=0.9.0">
 </head>
 <body class="page auth-page">
     <main class="auth-shell">
@@ -31,11 +31,11 @@
                     <span>Setup token</span>
                     <input id="tokenInput" name="token" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" required>
                 </label>
-                <label class="field">
-                    <span>Password</span>
+                <div class="field">
+                    <label for="passwordInput">Password</label>
                     <input id="passwordInput" name="password" type="password" autocomplete="new-password" minlength="12" aria-describedby="passwordHint" required>
                     <small id="passwordHint">At least 12 characters.</small>
-                </label>
+                </div>
                 <button class="primary-button" type="submit">Complete setup</button>
             </form>
             <p id="setupStatus" class="inline-status auth-status" role="status">Waiting for setup token…</p>
@@ -43,6 +43,6 @@
         <p class="auth-note">For use on a trusted local network.</p>
     </main>
 
-    <script type="module" src="/assets/setup.js?v=0.7.0"></script>
+    <script type="module" src="/assets/setup.js?v=0.9.0"></script>
 </body>
 </html>

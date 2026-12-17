@@ -25,6 +25,10 @@ openButton.addEventListener("click", () => {
     refresh();
 });
 
+dialog.addEventListener("close", () => {
+    if (!dialog.open) openButton.focus({ preventScroll: true });
+});
+
 refreshButton.addEventListener("click", () => refresh());
 whitelistButton.addEventListener("click", () => {
     const enabled = !snapshot.whitelistEnabled;
