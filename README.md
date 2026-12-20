@@ -50,13 +50,17 @@ Open **Analytics** in the workspace header after signing in. Choose **7**, **30*
 
 | Tab | What it shows |
 | --- | --- |
-| Activity | Distinct players, sessions, playtime, average visit, daily activity, join hours and first-time versus returning visitors. |
-| Engagement | Seven-day return rate and cohort size, active versus AFK playtime, game modes, mob kills and deaths. |
-| Performance | Sample-weighted TPS, CPU and RAM, peak concurrency, daily trends and the underlying daily measurements. |
+| Activity | Comparable period changes, a daily first-time/returning or Active/AFK chart, and a UTC weekday and time-of-day join heatmap. |
+| Engagement | Seven-day return cohorts, active/AFK time, average visit and game-mode breakdown. |
+| Performance | Days with low TPS and sample coverage, with one switchable trend for concurrent players, mean and low TPS, CPU or RAM. |
 
 **Source and scope.** Optional integration with the local **Plan (Player Analytics)** plugin using its SQLite backend, verified against **Plan 5.6 build 2965**. Sign-in is required for both the page and API. The console opens Plan’s existing database in read-only mode and scopes reports to the local server UUID. It never calls the Plan web port, exposes the database, or copies individual player records to the browser. Plan’s own webserver can be disabled; its access settings remain separate. The console, health panel and player management still work without Plan; Analytics explains when the source is unavailable. MySQL and network-wide reporting are not supported.
 
-**Metric definitions.** Windows include today so far; dates and hourly joins use UTC. A visit is a completed Plan session and is counted on its start date, including its duration even when it crosses midnight. Distinct counts cannot be added across days. New/returning status uses the server registration timestamp. The seven-day return cohort uses the same reporting window shifted seven days earlier so that each new player has a full observation window; a return is another completed session starting between 24 hours and seven days after registration. An empty cohort has no percentage. Daily performance gaps indicate absent samples, not zero load. CPU and RAM are historical Plan measurements, distinct from live Paper health. Reports are cached for up to 60 seconds on a dedicated worker; Plan’s own collection schedule may introduce additional delay.
+**Metric definitions.** The selected window contains the last 7, 30, or 90 *complete* UTC days. Counters compare like-length windows; the separately marked partial today is not included. A visit is a completed Plan session attributed to the date it started. Distinct players cannot be added across days; first-time and returning status uses the local Plan registration date. The join heatmap shows the mean number of recorded session starts per occurrence of each weekday and time slot, not unique players or uptime. Click a cell, or use arrow keys while one is focused. For trend values, hover or use **Inspect a day** with the keyboard or touch. Every view has a daily data table.
+
+The return cohort is shifted seven days earlier to allow a full observation window; a return is a completed session that started between 24 hours and seven days after first registration. An empty cohort has no percentage. Performance counts actual saved samples: below 18 TPS is a dip and below 10 TPS is severe, matching Plan’s documented threshold defaults. Days without samples are unknown, not healthy or down. CPU and RAM are Plan measurements, distinct from live Paper health. Reports are cached for up to 60 seconds; Plan’s own recording schedule may introduce additional delay.
+
+The presentation draws on [Plan’s Day by Day, Punchcard, and performance graph data](https://github.com/plan-player-analytics/Plan/blob/master/Plan/json-endpoints.md) and [Plan’s documented TPS thresholds](https://github.com/plan-player-analytics/Plan/wiki/Bukkit-Configuration), not Plan's HTTP service.
 
 ## Player Management
 

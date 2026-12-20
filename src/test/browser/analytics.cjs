@@ -24,19 +24,45 @@ const pass=fs.readFileSync(process.env.PWC_TEST_PASSWORD_FILE,"utf8").trim();
     await p.getByRole("button",{name:days+" days",exact:true}).click();
     for(const view of ["Activity","Engagement","Performance"]){
      await p.getByRole("link",{name:view,exact:true}).click();
-     await p.waitForSelector(".kpi");await p.waitForFunction(view=>document.getElementById("announce").textContent.startsWith(view+" report loaded"),view);
+     await p.waitForSelector(".kpi");
+     assert.match(await p.locator("#reportDates").textContent(),new RegExp(days+" complete days"));
+     if(view==="Activity"){
+      await p.locator('[data-metric="time"]').click();
+      await p.getByText("Active play",{exact:true}).waitFor();
+      await p.getByRole("slider",{name:"Inspect a day"}).press("End");
+      assert.match(await p.locator(".trend-value").first().textContent(),/partial/);
+      await p.locator('[data-metric="players"]').click();
+      if(await p.locator(".heat-grid button").count()){
+       assert.equal(await p.locator(".heat-grid button").count(),42);
+       const cell=p.locator(".heat-grid button[tabindex='0']");
+       const before=await cell.getAttribute("aria-label");
+       await cell.press("ArrowUp");
+       assert.notEqual(await cell.getAttribute("aria-label"),before);
+      }
+     }
+     if(view==="Performance"){
+      await p.locator('[data-metric="tps"]').click();
+      await p.getByText("Daily low",{exact:true}).waitFor();
+      assert.match(await p.locator(".chart-insight").textContent(),/fell below 10/);
+      await p.getByRole("slider",{name:"Inspect a day"}).press("End");
+      assert.match(await p.locator(".trend-value").textContent(),/4.5 lowest/);
+      await p.locator('[data-metric="cpu"]').click();
+      await p.getByText("Daily mean CPU",{exact:true}).waitFor();
+      await p.locator('[data-metric="memory"]').click();
+      await p.getByText("Daily mean RAM",{exact:true}).waitFor();
+     }await p.waitForFunction(view=>document.getElementById("announce").textContent.startsWith(view+" report loaded"),view);
      await fit();assert.equal(await p.locator(".report-nav a[aria-current=page]").textContent(),view);
      if(days===7&&view==="Activity"){
-      await p.locator("summary").filter({hasText:"View daily data"}).click();assert.equal(await p.locator("tbody tr").count(),7);await fit();
+      await p.locator("summary").filter({hasText:"View daily data"}).click();assert.equal(await p.locator("tbody tr").count(),8);await fit();
      }
      if(days===30&&(w===390||w===1440)){
       await p.evaluate(axe);const violations=await p.evaluate(async()=>(await axe.run({runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}})).violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})));
       assert.deepEqual(violations,[],"Accessibility violations "+JSON.stringify(violations));
-      if(process.env.PWC_SCREENSHOTS) await p.screenshot({path:process.env.PWC_SCREENSHOTS+"/"+view.toLowerCase()+"-"+w+".png",fullPage:true,animations:"disabled"});
+      if(process.env.PWC_SCREENSHOTS) {if(view==="Performance") await p.locator('[data-metric="tps"]').click(); await p.screenshot({path:process.env.PWC_SCREENSHOTS+"/"+view.toLowerCase()+"-"+w+".png",fullPage:true,animations:"disabled"}); }
      }
     }
    }
-   await p.reload();await p.getByRole("heading",{name:"Tick rate",exact:true}).waitFor();assert.equal(await p.locator("[data-days][aria-pressed=true]").textContent(),"90 days");
+   await p.reload();await p.getByRole("heading",{name:"What changed on the server?",exact:true}).waitFor();assert.equal(await p.locator("[data-days][aria-pressed=true]").textContent(),"90 days");
    await p.getByRole("button",{name:"Log out",exact:true}).click();await p.waitForURL(/\/login$/);
    assert.equal((await p.request.get(new URL("/api/analytics",base).toString())).status(),403);assert.deepEqual(errs,[]);assert.deepEqual(offOrigin,[]);
    await p.close();console.log("OK: "+w+" px, sign-in, all nine report views, history, navigation, logout and private API"+(w===390||w===1440?", axe":""));

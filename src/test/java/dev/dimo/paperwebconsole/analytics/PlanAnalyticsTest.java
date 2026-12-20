@@ -36,13 +36,31 @@ class PlanAnalyticsTest {
         exec("INSERT INTO plan_sessions VALUES(1,1,1,"+s+","+(s+10000)+",3,1,600),(2,2,1,"+s+","+(s+5000)+",1,0,7000),(3,2,1,"+s+",0,1,0,0),(4,1,2,"+s+","+(s+9000)+",20,0,0)");
         exec("INSERT INTO plan_world_times VALUES(1,1,1,8800,1200,0,0),(1,2,4,9000,0,0,0)");
         exec("INSERT INTO plan_tps VALUES(1,"+s+",18,40,1100,2),(1,"+(s+2000)+",20,60,1300,3),(1,"+(s+2*D)+",20,-1,1500,1),(2,"+s+",4,90,6000,20)");
-        var r=read();assertEquals(7,r.daily().size());assertEquals(94*D,r.start());
+        var r=read();assertEquals(8,r.daily().size());assertEquals(93*D,r.start());
         assertEquals(2,r.totals().sessions());assertEquals(2,r.totals().uniquePlayers());
         assertEquals(1,r.totals().returning());assertEquals(1,r.totals().firstTime());assertEquals(15000,r.totals().playMs());
         assertEquals(5600,r.totals().afkMs());assertEquals(4,r.totals().kills());assertEquals(8800,r.modes().survival());
-        assertNull(r.daily().get(2).performance());assertNull(r.daily().get(3).performance().cpu());
+        assertNull(r.daily().get(3).performance());assertNull(r.daily().get(4).performance().cpu());
         assertEquals(50,r.totals().meanCpu());assertEquals(58/3.0,r.totals().meanTps(),.001);
         assertEquals(3,r.totals().peakOnline());assertEquals(3,r.totals().performanceSamples());
+        assertEquals(0,r.totals().lowTps());assertEquals(2,r.totals().daysSampled());
+        assertEquals(1,r.daily().get(2).visits().firstTime());assertEquals(1,r.daily().get(2).visits().returning());
+    }
+    @Test void separatesTodayAndComparesEqualFullWindows() throws Exception {
+        long previous = 86 * D, current = 93 * D, today = 100 * D;
+        exec("INSERT INTO plan_user_info VALUES(1,1,"+previous+"),(2,1,"+today+")");
+        exec("INSERT INTO plan_sessions VALUES(1,1,1,"+previous+","+(previous+1000)+",0,0,0),"
+            + "(2,1,1,"+current+","+(current+1000)+",0,0,0),(3,2,1,"+today+","+(today+1000)+",0,0,0)");
+        exec("INSERT INTO plan_tps VALUES(1,"+previous+",20,28,1000,1),(1,"+current+",18,47,2000,3),"
+            + "(1,"+(current+1000)+",17,47,2000,3),(1,"+(current+2000)+",9,47,2000,3),(1,"+today+",8,48,3000,4)");
+        var r=read();
+        assertEquals(1,r.daily().getLast().visits().firstTime());assertEquals(1,r.totals().uniquePlayers());
+        assertEquals(1,r.comparison().prior().sessions());assertTrue(r.comparison().hasEarlierHistory());
+        assertEquals(2,r.totals().lowTps());assertEquals(1,r.totals().severeTps());assertEquals(1,r.totals().daysLow());
+        assertEquals(93*D,r.comparison().end());assertEquals(86*D,r.comparison().start());
+        assertEquals(9,r.daily().getFirst().performance().lowestTps());assertEquals(8,r.daily().getLast().performance().lowestTps());
+        assertEquals(42,r.heatmap().size());assertEquals(1,r.heatmap().stream().mapToLong(PlanAnalytics.HeatSlot::starts).sum());
+        assertEquals(1,r.heatmap().stream().filter(h->h.starts()==1).findFirst().orElseThrow().occurrences());
     }
     @Test void retentionUsesMatureCohortAndDistinctReturns() throws Exception {
         long joined=90*D;

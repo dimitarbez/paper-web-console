@@ -51,77 +51,234 @@ public final class PlanAnalytics implements AutoCloseable {
     }
     @Override public synchronized void close() { cache.clear(); worker.shutdownNow(); }
     static class Unavailable extends Exception { Unavailable(String reason) { super(reason); } }
-    public record Report(boolean available, String message, long generatedAt, int days, long start, String zone,
-                         List<Day> daily, Totals totals, Cohort retention, Modes modes, List<Hour> hours) {
-        static Report unavailable(String message,long now,int days) { return new Report(false,message,now,days,0,"UTC",List.of(),null,null,null,List.of()); }
+    public record Report(boolean available, String message, long generatedAt, int days, long start, long today,
+                         String zone, List<Day> daily, Totals totals, Comparison comparison, Cohort retention,
+                         Cohort priorRetention, Modes modes, List<HeatSlot> heatmap) {
+        static Report unavailable(String message, long now, int days) {
+            return new Report(false, message, now, days, 0, 0, "UTC", List.of(), null, null, null, null, null, List.of());
+        }
     }
-    public record Visits(long players,long sessions,long playMs,long afkMs,long kills,long deaths) {}
-    public record Telemetry(long samples, Double tps, Double cpu, Double ramMiB, Integer peakOnline) {}
-    public record Day(long date, Visits visits, Telemetry performance) {}
-    public record Totals(long uniquePlayers,long firstTime,long returning,long unknown,long sessions,long playMs,long afkMs,
-                         long kills,long deaths,long performanceSamples,Double meanTps,Double meanCpu,Double meanRam,Integer peakOnline) {}
-    public record Cohort(long eligible,long returned) {}
-    public record Modes(long survival,long creative,long adventure,long spectator) {}
-    public record Hour(int hour,long starts) {}
-    private static PreparedStatement statement(Connection c,String sql,Object... params) throws SQLException {
-        var p = c.prepareStatement(sql); try {
-            for(int i=0;i<params.length;i++) p.setObject(i+1,params[i]);
+
+    public record Visits(long players, long firstTime, long returning, long unknown, long sessions, long playMs,
+                         long afkMs, long kills, long deaths) {}
+    public record Telemetry(long samples, Double tps, Double lowestTps, long measuredTps, long lowTps, long severeTps,
+                            Double cpu, Double ramMiB, Integer peakOnline) {}
+    public record Day(long date, boolean covered, Visits visits, Telemetry performance) {}
+    public record Totals(long uniquePlayers, long firstTime, long returning, long unknown, long sessions, long playMs,
+                         long afkMs, long kills, long deaths, long performanceSamples, long measuredTps,
+                         long lowTps, long severeTps, int daysSampled, int daysLow, Double meanTps,
+                         Double meanCpu, Double meanRam, Integer peakOnline) {}
+    public record Comparison(long start, long end, boolean hasEarlierHistory, Totals prior) {}
+    public record Cohort(long eligible, long returned) {}
+    public record Modes(long survival, long creative, long adventure, long spectator) {}
+    public record HeatSlot(int weekday, int startHour, int occurrences, long starts) {}
+
+    private static PreparedStatement statement(Connection c, String sql, Object... params) throws SQLException {
+        var p = c.prepareStatement(sql);
+        try {
+            for (int i = 0; i < params.length; i++) p.setObject(i + 1, params[i]);
             return p;
-        } catch(SQLException e) {p.close();throw e;}
+        } catch (SQLException e) {
+            p.close();
+            throw e;
+        }
     }
-    // Closed sessions assigned to their UTC start date. Ignore corrupt/open rows rather than estimating durations.
-    private static final String FILTER = "s.server_id=? AND s.session_start>=? AND s.session_start<=? AND s.session_end>=s.session_start AND s.session_end<=?";
+
+    // Session duration belongs to its UTC start day, and is known only for closed sessions.
+    private static final String FILTER = "s.server_id=? AND s.session_start>=? AND s.session_start<? "
+        + "AND s.session_end>=s.session_start AND s.session_end<=?";
     private static final String DUR = "s.session_end-s.session_start";
     private static final String AFK = "min(max(coalesce(s.afk_time,0),0),s.session_end-s.session_start)";
-    private static Double decimal(ResultSet r,int i) throws SQLException { double v=r.getDouble(i); return r.wasNull()?null:v; }
-    private static Integer integer(ResultSet r,int i) throws SQLException { int v=r.getInt(i); return r.wasNull()?null:v; }
-    static Report query(Connection c,String uuid,long now,int days) throws SQLException,Unavailable {
-        // One SQLite snapshot across all queries, including WAL-backed current data.
+    private static final String REGISTRATIONS = """
+        registrations AS (
+            SELECT user_id, min(registered) AS joined FROM plan_user_info
+            WHERE server_id=? AND registered>0 GROUP BY user_id
+        )
+        """;
+    private static final int LOW_TPS = 18;
+    private static final int SEVERE_TPS = 10;
+
+    private static Double decimal(ResultSet r, int i) throws SQLException {
+        double v = r.getDouble(i);
+        return r.wasNull() ? null : v;
+    }
+
+    private static Integer integer(ResultSet r, int i) throws SQLException {
+        int v = r.getInt(i);
+        return r.wasNull() ? null : v;
+    }
+
+    static Report query(Connection c, String uuid, long now, int days) throws SQLException, Unavailable {
         c.setAutoCommit(false);
-        long start = (Math.floorDiv(now,DAY)-days+1)*DAY;
+        long today = Math.floorDiv(now, DAY) * DAY;
+        long start = today - days * DAY;
+        long previousStart = start - days * DAY;
         int server;
-        try(var p=statement(c,"SELECT id FROM plan_servers WHERE uuid=? AND is_proxy=0 AND is_installed=1",uuid); var r=p.executeQuery()) {
-            if(!r.next()) throw new Unavailable("No matching local Plan server history is available."); server=r.getInt(1);
+        try (var p = statement(c, "SELECT id FROM plan_servers WHERE uuid=? AND is_proxy=0 AND is_installed=1", uuid);
+             var r = p.executeQuery()) {
+            if (!r.next()) throw new Unavailable("No matching local Plan server history is available.");
+            server = r.getInt(1);
         }
-        var byDay=new HashMap<Long,Visits>(); var perf=new HashMap<Long,Telemetry>();
-        Object[] args={server,start,now,now};
-        try(var p=statement(c,"SELECT (s.session_start/86400000)*86400000, count(DISTINCT s.user_id),count(*),sum("+DUR+"),sum("+AFK+"),sum(max(s.mob_kills,0)),sum(max(s.deaths,0)) FROM plan_sessions s WHERE "+FILTER+" GROUP BY 1",args); var r=p.executeQuery()) {
-            while(r.next()) byDay.put(r.getLong(1),new Visits(r.getLong(2),r.getLong(3),r.getLong(4),r.getLong(5),r.getLong(6),r.getLong(7)));
+        Long coverageStart;
+        try (var p = statement(c, """
+            SELECT MIN(earliest) FROM (
+                SELECT MIN(date) AS earliest FROM plan_tps WHERE server_id=? AND date BETWEEN 1 AND ?
+                UNION ALL
+                SELECT MIN(session_start) FROM plan_sessions WHERE server_id=? AND session_start BETWEEN 1 AND ?
+            )
+            """, server, now, server, now); var r = p.executeQuery()) {
+            r.next();
+            long first = r.getLong(1);
+            coverageStart = r.wasNull() ? null : Math.floorDiv(first, DAY) * DAY;
         }
-        long unique=0,first=0,returning=0;
-        try(var p=statement(c,"WITH visitors AS (SELECT DISTINCT s.user_id FROM plan_sessions s WHERE "+FILTER+"), registrations AS (SELECT user_id, MIN(registered) AS first_seen FROM plan_user_info WHERE server_id=? AND registered>0 GROUP BY user_id) SELECT count(*),sum(CASE WHEN first_seen BETWEEN ? AND ? THEN 1 ELSE 0 END),sum(CASE WHEN first_seen<? THEN 1 ELSE 0 END) FROM visitors LEFT JOIN registrations USING(user_id)",server,start,now,now,server,start,now,start); var r=p.executeQuery()) {
-            if(r.next()){unique=r.getLong(1);first=r.getLong(2);returning=r.getLong(3);}
+
+        var visits = dailyVisits(c, server, start, now);
+        var perf = telemetry(c, server, previousStart, now);
+        var current = totals(c, server, start, today, now, perf);
+        var prior = totals(c, server, previousStart, start, now, perf);
+        var daily = new ArrayList<Day>(days + 1);
+        var empty = new Visits(0, 0, 0, 0, 0, 0, 0, 0, 0);
+        for (long date = start; date <= today; date += DAY) {
+            daily.add(new Day(date, coverageStart != null && date >= coverageStart,
+                visits.getOrDefault(date, empty), perf.days.get(date)));
         }
-        Cohort cohort;
-        try(var p=statement(c,"WITH cohort AS (SELECT user_id,min(registered) AS joined FROM plan_user_info WHERE server_id=? AND registered>0 GROUP BY user_id HAVING joined BETWEEN ? AND ?) SELECT count(*),sum(EXISTS(SELECT 1 FROM plan_sessions s WHERE s.server_id=? AND s.user_id=cohort.user_id AND s.session_start>=joined+86400000 AND s.session_start<=joined+604800000 AND s.session_end>=s.session_start AND s.session_end<=?)) FROM cohort",server,start-7*DAY,now-7*DAY,server,now);var r=p.executeQuery()){
-            r.next();cohort=new Cohort(r.getLong(1),r.getLong(2));
-        }
-        var hours=new ArrayList<Hour>();
-        try(var p=statement(c,"SELECT (s.session_start/3600000)%24,count(*) FROM plan_sessions s WHERE "+FILTER+" GROUP BY 1 ORDER BY 1",args); var r=p.executeQuery()){
-            while(r.next()) hours.add(new Hour(r.getInt(1),r.getLong(2)));
-        }
-        Modes modes;
-        try(var p=statement(c,"SELECT sum(max(w.survival_time,0)),sum(max(w.creative_time,0)),sum(max(w.adventure_time,0)),sum(max(w.spectator_time,0)) FROM plan_world_times w JOIN plan_sessions s ON s.id=w.session_id AND s.server_id=w.server_id AND s.user_id=w.user_id WHERE "+FILTER,args);var r=p.executeQuery()){
-            r.next(); modes=new Modes(r.getLong(1),r.getLong(2),r.getLong(3),r.getLong(4));
-        }
-        long pc=0,nt=0,nc=0,nr=0;double st=0,sc=0,sr=0;Integer peak=null;
-        try(var p=statement(c,"SELECT (date/86400000)*86400000,count(*),avg(CASE WHEN tps BETWEEN 0 AND 20 THEN tps END),avg(CASE WHEN cpu_usage BETWEEN 0 AND 100 THEN cpu_usage END),avg(CASE WHEN ram_usage>=0 THEN ram_usage END),max(CASE WHEN players_online>=0 THEN players_online END),count(CASE WHEN tps BETWEEN 0 AND 20 THEN 1 END),count(CASE WHEN cpu_usage BETWEEN 0 AND 100 THEN 1 END),count(CASE WHEN ram_usage>=0 THEN 1 END) FROM plan_tps WHERE server_id=? AND date BETWEEN ? AND ? GROUP BY 1",server,start,now);var r=p.executeQuery()){
-            while(r.next()){
-                var t=new Telemetry(r.getLong(2),decimal(r,3),decimal(r,4),decimal(r,5),integer(r,6));perf.put(r.getLong(1),t);pc+=t.samples;
-                if(t.tps!=null){nt+=r.getLong(7);st+=t.tps*r.getLong(7);}
-                if(t.cpu!=null){nc+=r.getLong(8);sc+=t.cpu*r.getLong(8);}
-                if(t.ramMiB!=null){nr+=r.getLong(9);sr+=t.ramMiB*r.getLong(9);}
-                if(t.peakOnline!=null)peak=peak==null?t.peakOnline:Math.max(peak,t.peakOnline);
+
+        var retention = cohort(c, server, start - 7 * DAY, today - 7 * DAY, now);
+        var previousRetention = cohort(c, server, previousStart - 7 * DAY, start - 7 * DAY, now);
+        var modes = modes(c, server, start, today, now);
+        var heat = heatmap(c, server, start, today, now, coverageStart);
+        c.rollback();
+        return new Report(true, "", now, days, start, today, "UTC", List.copyOf(daily), current,
+            new Comparison(previousStart, start, coverageStart != null && coverageStart <= previousStart, prior),
+            retention, previousRetention, modes, heat);
+    }
+
+    private static Map<Long, Visits> dailyVisits(Connection c, int server, long start, long now) throws SQLException {
+        var result = new HashMap<Long, Visits>();
+        String sql = "WITH " + REGISTRATIONS + ", visits AS (SELECT s.*, (session_start/86400000)*86400000 AS day FROM plan_sessions s WHERE "
+            + FILTER + ") SELECT day,count(DISTINCT s.user_id),"
+            + "count(DISTINCT CASE WHEN joined>=day AND joined<day+86400000 THEN s.user_id END),"
+            + "count(DISTINCT CASE WHEN joined<day THEN s.user_id END),count(*),"
+            + "sum(" + DUR + "),sum(" + AFK + "),sum(max(s.mob_kills,0)),sum(max(s.deaths,0)) "
+            + "FROM visits s LEFT JOIN registrations USING(user_id) GROUP BY day";
+        try (var p = statement(c, sql, server, server, start, now + 1, now); var r = p.executeQuery()) {
+            while (r.next()) {
+                long players = r.getLong(2), first = r.getLong(3), returning = r.getLong(4);
+                result.put(r.getLong(1), new Visits(players, first, returning, players - first - returning,
+                    r.getLong(5), r.getLong(6), r.getLong(7), r.getLong(8), r.getLong(9)));
             }
         }
-        var daily=new ArrayList<Day>(days); long sessions=0,time=0,afk=0,kills=0,deaths=0;
-        for(int i=0;i<days;i++){
-            long date=start+DAY*i;var v=byDay.getOrDefault(date,new Visits(0,0,0,0,0,0));daily.add(new Day(date,v,perf.get(date)));
-            sessions+=v.sessions;time+=v.playMs;afk+=v.afkMs;kills+=v.kills;deaths+=v.deaths;
+        return result;
+    }
+
+    private record Measures(Telemetry telemetry, long cpuCount, long ramCount) {}
+    private record Performance(Map<Long,Telemetry> days, Map<Long,Measures> measures) {}
+
+    private static Performance telemetry(Connection c, int server, long start, long now) throws SQLException {
+        var output = new Performance(new HashMap<>(), new HashMap<>());
+        String sql = """
+            SELECT (date/86400000)*86400000, count(*), avg(tps_value),min(tps_value),count(tps_value),
+                   count(CASE WHEN tps_value<? THEN 1 END),count(CASE WHEN tps_value<? THEN 1 END),
+                   avg(cpu_value),avg(ram_value),max(online_value),count(cpu_value),count(ram_value)
+            FROM (
+                SELECT date, CASE WHEN tps BETWEEN 0 AND 20 THEN tps END AS tps_value,
+                       CASE WHEN cpu_usage BETWEEN 0 AND 100 THEN cpu_usage END AS cpu_value,
+                       CASE WHEN ram_usage>=0 THEN ram_usage END AS ram_value,
+                       CASE WHEN players_online>=0 THEN players_online END AS online_value
+                FROM plan_tps WHERE server_id=? AND date BETWEEN ? AND ?
+            ) GROUP BY 1
+            """;
+        try (var p = statement(c, sql, LOW_TPS, SEVERE_TPS, server, start, now); var r = p.executeQuery()) {
+            while (r.next()) {
+                long date = r.getLong(1);
+                var t = new Telemetry(r.getLong(2), decimal(r, 3), decimal(r, 4), r.getLong(5), r.getLong(6),
+                    r.getLong(7), decimal(r, 8), decimal(r, 9), integer(r, 10));
+                output.days.put(date, t);
+                output.measures.put(date, new Measures(t, r.getLong(11), r.getLong(12)));
+            }
         }
-        c.rollback();
-        return new Report(true,"",now,days,start,"UTC",List.copyOf(daily),
-            new Totals(unique,first,returning,unique-first-returning,sessions,time,afk,kills,deaths,pc,nt==0?null:st/nt,nc==0?null:sc/nc,nr==0?null:sr/nr,peak),
-            cohort,modes,List.copyOf(hours));
+        return output;
+    }
+
+    private static Totals totals(Connection c, int server, long start, long stop, long now, Performance perf) throws SQLException {
+        String sql = "WITH " + REGISTRATIONS
+            + ", players AS (SELECT s.user_id,count(*) AS visits,sum(" + DUR + ") AS duration,sum(" + AFK
+            + ") AS afk,sum(max(s.mob_kills,0)) AS kills,sum(max(s.deaths,0)) AS deaths FROM plan_sessions s WHERE "
+            + FILTER + " GROUP BY s.user_id) SELECT count(*),count(CASE WHEN joined>=? AND joined<? THEN 1 END),"
+            + "count(CASE WHEN joined<? THEN 1 END),sum(visits),sum(duration),sum(afk),sum(kills),sum(deaths)"
+            + " FROM players LEFT JOIN registrations USING(user_id)";
+        long players, first, returning, sessions, play, afk, kills, deaths;
+        try (var p = statement(c, sql, server, server, start, stop, now, start, stop, start); var r = p.executeQuery()) {
+            r.next();
+            players=r.getLong(1); first=r.getLong(2); returning=r.getLong(3); sessions=r.getLong(4);
+            play=r.getLong(5); afk=r.getLong(6); kills=r.getLong(7); deaths=r.getLong(8);
+        }
+        long count = 0, tpsCount = 0, cpuCount = 0, ramCount = 0, low = 0, severe = 0;
+        double tpsSum = 0, cpuSum = 0, ramSum = 0;
+        int daysSampled = 0, daysLow = 0;
+        Integer peak = null;
+        for (long day = start; day < stop; day += DAY) {
+            var m = perf.measures.get(day);
+            if (m == null) continue;
+            var t = m.telemetry;
+            count += t.samples;
+            if (t.measuredTps > 0) {
+                daysSampled++; tpsCount += t.measuredTps; tpsSum += t.tps * t.measuredTps;
+                low += t.lowTps; severe += t.severeTps;
+                if (t.lowTps > 0) daysLow++;
+            }
+            if (m.cpuCount > 0) { cpuCount += m.cpuCount; cpuSum += t.cpu * m.cpuCount; }
+            if (m.ramCount > 0) { ramCount += m.ramCount; ramSum += t.ramMiB * m.ramCount; }
+            if (t.peakOnline != null) peak = peak == null ? t.peakOnline : Math.max(peak, t.peakOnline);
+        }
+        return new Totals(players, first, returning, players - first - returning, sessions, play, afk, kills, deaths,
+            count, tpsCount, low, severe, daysSampled, daysLow, tpsCount == 0 ? null : tpsSum / tpsCount,
+            cpuCount == 0 ? null : cpuSum / cpuCount, ramCount == 0 ? null : ramSum / ramCount, peak);
+    }
+
+    private static Cohort cohort(Connection c, int server, long start, long end, long now) throws SQLException {
+        try (var p = statement(c, "WITH " + REGISTRATIONS + """
+             SELECT count(*),sum(EXISTS(SELECT 1 FROM plan_sessions s WHERE s.server_id=?
+                AND s.user_id=registrations.user_id AND s.session_start>=joined+86400000
+                AND s.session_start<=joined+604800000 AND s.session_end>=s.session_start AND s.session_end<=?))
+             FROM registrations WHERE joined>=? AND joined<?
+             """, server, server, now, start, end); var r = p.executeQuery()) {
+            r.next();
+            return new Cohort(r.getLong(1), r.getLong(2));
+        }
+    }
+
+    private static Modes modes(Connection c, int server, long start, long stop, long now) throws SQLException {
+        try (var p = statement(c, """
+            SELECT sum(max(w.survival_time,0)),sum(max(w.creative_time,0)),
+                   sum(max(w.adventure_time,0)),sum(max(w.spectator_time,0))
+            FROM plan_world_times w JOIN plan_sessions s
+            ON s.id=w.session_id AND s.server_id=w.server_id AND s.user_id=w.user_id WHERE
+            """ + " " + FILTER, server, start, stop, now); var r = p.executeQuery()) {
+            r.next();
+            return new Modes(r.getLong(1), r.getLong(2), r.getLong(3), r.getLong(4));
+        }
+    }
+
+    private static List<HeatSlot> heatmap(Connection c, int server, long start, long stop, long now,
+                                           Long coverageStart) throws SQLException {
+        int[] occurrences = new int[7];
+        if (coverageStart != null) {
+            for (long day = Math.max(start, coverageStart); day < stop; day += DAY)
+                occurrences[(int) Math.floorMod(day / DAY + 3, 7)]++;
+        }
+        long[][] starts = new long[7][6];
+        // 1970-01-01 was Thursday. Each column is a four-hour UTC block.
+        try (var p = statement(c, """
+            SELECT (s.session_start/86400000+3)%7, (s.session_start/14400000)%6, count(*)
+            FROM plan_sessions s WHERE
+            """ + " " + FILTER + " GROUP BY 1,2", server, start, stop, now); var r = p.executeQuery()) {
+            while (r.next()) starts[r.getInt(1)][r.getInt(2)] = r.getLong(3);
+        }
+        var slots = new ArrayList<HeatSlot>(42);
+        for (int day = 0; day < 7; day++)
+            for (int slot = 0; slot < 6; slot++)
+                slots.add(new HeatSlot(day, slot * 4, occurrences[day], starts[day][slot]));
+        return List.copyOf(slots);
     }
 }
