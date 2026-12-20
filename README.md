@@ -1,6 +1,6 @@
 # Paper Web Console
 
-Paper Web Console is a PaperMC plugin for running Minecraft server commands, watching live logs and health, and managing player access from a browser. The web server and interface are built into the plugin. Use it on a trusted network or through a private connection.
+Paper Web Console is a PaperMC plugin for running Minecraft server commands, watching live logs and health, managing player access, and exploring Plan analytics from a browser. The web server and interface are built into the plugin. Use it on a trusted network or through a private connection.
 
 ## Screenshots
 
@@ -36,8 +36,23 @@ The screenshots use a local test server and fictional players.
 - console log timestamps show the server date and time
 - browser command input with multiline paste support
 - mobile-friendly terminal UI with reconnect, clear, wrap, and logout actions
+- authenticated analytics workspace with Activity, Engagement and Performance tabs, sharing the console’s navigation and mobile layout
 - dedicated Players page with a searchable directory, connection filters, and separate whitelist and ban views
 - per-player activity and session history, with moderation actions targeted by UUID
+
+## Analytics
+
+Open **Analytics** in the workspace header after signing in. Choose **7**, **30** or **90 days**. You can bookmark a view, for example `/analytics?days=30#performance`.
+
+| Tab | What it shows |
+| --- | --- |
+| Activity | Distinct players, sessions, playtime, average visit, daily activity, join hours and first-time versus returning visitors. |
+| Engagement | Seven-day return rate and cohort size, active versus AFK playtime, game modes, mob kills and deaths. |
+| Performance | Sample-weighted TPS, CPU and RAM, peak concurrency, daily trends and the underlying daily measurements. |
+
+**Source and scope.** Optional integration with the local **Plan (Player Analytics)** plugin using its SQLite backend, verified against **Plan 5.6 build 2965**. Sign-in is required for both the page and API. The console opens Plan’s existing database in read-only mode and scopes reports to the local server UUID. It never calls the Plan web port, exposes the database, or copies individual player records to the browser. Plan’s own webserver can be disabled; its access settings remain separate. The console, health panel and player management still work without Plan; Analytics explains when the source is unavailable. MySQL and network-wide reporting are not supported.
+
+**Metric definitions.** Windows include today so far; dates and hourly joins use UTC. A visit is a completed Plan session and is counted on its start date, including its duration even when it crosses midnight. Distinct counts cannot be added across days. New/returning status uses the server registration timestamp. The seven-day return cohort uses the same reporting window shifted seven days earlier so that each new player has a full observation window; a return is another completed session starting between 24 hours and seven days after registration. An empty cohort has no percentage. Daily performance gaps indicate absent samples, not zero load. CPU and RAM are historical Plan measurements, distinct from live Paper health. Reports are cached for up to 60 seconds on a dedicated worker; Plan’s own collection schedule may introduce additional delay.
 
 ## Player Management
 
@@ -265,6 +280,9 @@ plugins/PaperWebConsole/config.yml
 ## HTTP And WebSocket Contract
 
 HTTP routes:
+
+- `GET /analytics` (signed-in workspace)
+- `GET /api/analytics?days=7|30|90` (aggregate report, private/no-store)
 
 - `GET /`
 - `GET /players` (authenticated Players page)

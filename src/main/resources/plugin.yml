@@ -2,6 +2,7 @@ name: PaperWebConsole
 version: ${version}
 main: dev.dimo.paperwebconsole.WebConsolePlugin
 api-version: "1.21"
+softdepend: [Plan]
 author: Dimo
 description: Browser-based Paper console with a modern CLI-style web UI.
 

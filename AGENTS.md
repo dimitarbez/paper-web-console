@@ -122,7 +122,7 @@ Preserve these assumptions unless the user asks for a different product:
 - one admin account, not a role system
 - browser console, not a general-purpose web admin dashboard
 - static bundled assets, not a separate SPA deployment
-- no database
+- no console-owned SQL database; optional reports read aggregate measurements from Plan’s existing SQLite database
 - no remote shell beyond Minecraft console commands
 - no direct integration with RCON
 - no dependence on Minecraft internals for log capture when `logs/latest.log` tailing is sufficient
@@ -163,6 +163,7 @@ The UI direction is terminal-first and intentionally restrained.
 Current HTTP routes:
 
 - `GET /`
+- `GET /analytics` and `GET /api/analytics?days=7|30|90` (authenticated; see README for metric definitions)
 - `GET /login`
 - `GET /setup`
 - `GET /api/status`

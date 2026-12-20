@@ -792,3 +792,12 @@ button:disabled {
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* One workspace navigation across live console, administration and reports. */
+.workspace-header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:.8rem}
+.workspace-header .app-actions{justify-self:end}
+.workspace-nav{display:flex;align-items:center;padding:3px;border:1px solid var(--border);border-radius:.75rem;background:var(--terminal);gap:2px}
+.workspace-nav a{display:flex;align-items:center;justify-content:center;padding:0 .95rem;min-height:2.5rem;text-decoration:none;color:var(--text-muted);font-weight:650;border-radius:.5rem}
+.workspace-nav a[aria-current=page]{background:var(--surface-raised);color:var(--text)}
+.workspace-nav a:hover{color:var(--accent-hover)}
+@media(max-width:700px){.workspace-header{grid-template-columns:minmax(0,1fr) auto;gap:.55rem}.workspace-header .app-actions{grid-column:2;grid-row:1}.workspace-nav{width:100%;grid-column:1/-1;grid-row:2}.workspace-nav a{flex:1;min-height:2.5rem}.workspace-header .brand-mark{width:2rem;height:2rem}.workspace-header .brand-name{font-size:.9rem}}

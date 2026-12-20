@@ -1,0 +1,45 @@
+// Run against a disposable Paper + Plan fixture, never production.
+// PWC_TEST_URL and PWC_TEST_PASSWORD_FILE must refer to the test instance.
+// PLAYWRIGHT_MODULE, AXE_MODULE and CHROMIUM_BIN select locally installed tooling.
+const fs=require("node:fs"), assert=require("node:assert/strict");
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const axe=fs.readFileSync(require.resolve(process.env.AXE_MODULE || "axe-core/axe.min.js"),"utf8");
+const base=new URL(process.env.PWC_TEST_URL);
+if(!["127.0.0.1","localhost","[::1]"].includes(base.hostname))throw new Error("Use a loopback disposable fixture.");
+const pass=fs.readFileSync(process.env.PWC_TEST_PASSWORD_FILE,"utf8").trim();
+(async()=>{
+ const b=await chromium.launch(process.env.CHROMIUM_BIN?{executablePath:process.env.CHROMIUM_BIN}:{});
+ try{
+  for(const [w,h] of [[320,680],[390,844],[768,1000],[1440,950]]){
+   const p=await b.newPage({viewport:{width:w,height:h},isMobile:w<500,hasTouch:w<500});
+   p.setDefaultTimeout(8000);p.setDefaultNavigationTimeout(10000);
+   const errs=[],offOrigin=[];
+   p.on("pageerror",e=>errs.push(e.message));p.on("request",r=>{if(new URL(r.url()).host!==base.host)offOrigin.push(new URL(r.url()).host);});
+   const fit=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Horizontal overflow at "+w);
+   await p.goto(new URL("/analytics",base).toString());await p.waitForURL(/\/login$/);
+   await p.locator("#passwordInput").fill(pass);await p.locator('#loginForm button[type="submit"]').click();await p.waitForURL(u=>u.pathname==="/");
+   await fit();await p.getByRole("link",{name:"Players",exact:true}).click();await p.getByRole("heading",{name:"Players",exact:true}).waitFor();await fit();
+   await p.getByRole("link",{name:"Analytics",exact:true}).click();
+   for(const days of [7,30,90]){
+    await p.getByRole("button",{name:days+" days",exact:true}).click();
+    for(const view of ["Activity","Engagement","Performance"]){
+     await p.getByRole("link",{name:view,exact:true}).click();
+     await p.waitForSelector(".kpi");await p.waitForFunction(view=>document.getElementById("announce").textContent.startsWith(view+" report loaded"),view);
+     await fit();assert.equal(await p.locator(".report-nav a[aria-current=page]").textContent(),view);
+     if(days===7&&view==="Activity"){
+      await p.locator("summary").filter({hasText:"View daily data"}).click();assert.equal(await p.locator("tbody tr").count(),7);await fit();
+     }
+     if(days===30&&(w===390||w===1440)){
+      await p.evaluate(axe);const violations=await p.evaluate(async()=>(await axe.run({runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}})).violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})));
+      assert.deepEqual(violations,[],"Accessibility violations "+JSON.stringify(violations));
+      if(process.env.PWC_SCREENSHOTS) await p.screenshot({path:process.env.PWC_SCREENSHOTS+"/"+view.toLowerCase()+"-"+w+".png",fullPage:true,animations:"disabled"});
+     }
+    }
+   }
+   await p.reload();await p.getByRole("heading",{name:"Tick rate",exact:true}).waitFor();assert.equal(await p.locator("[data-days][aria-pressed=true]").textContent(),"90 days");
+   await p.getByRole("button",{name:"Log out",exact:true}).click();await p.waitForURL(/\/login$/);
+   assert.equal((await p.request.get(new URL("/api/analytics",base).toString())).status(),403);assert.deepEqual(errs,[]);assert.deepEqual(offOrigin,[]);
+   await p.close();console.log("OK: "+w+" px, sign-in, all nine report views, history, navigation, logout and private API"+(w===390||w===1440?", axe":""));
+  }
+ }finally{await b.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

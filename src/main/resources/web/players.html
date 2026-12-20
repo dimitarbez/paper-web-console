@@ -21,20 +21,20 @@
     <meta name="twitter:image:alt" content="Paper Web Console, Minecraft server admin">
     <meta name="twitter:image" content="https://raw.githubusercontent.com/dimitarbez/paper-web-console/main/src/main/resources/web/assets/share-preview-v1.png">
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-v2.png">
-    <link rel="stylesheet" href="/assets/styles.css?v=0.10.0">
+    <link rel="stylesheet" href="/assets/styles.css?v=0.12.0">
     <link rel="stylesheet" href="/assets/players.css?v=0.10.0">
 </head>
 <body class="page players-page">
     <div class="players-shell">
-        <header class="app-header">
+        <header class="app-header workspace-header">
             <div class="brand-lockup">
                 <img class="brand-mark" src="/assets/brand-mark-v2.png" alt="">
                 <span class="brand-name">Paper Web Console</span>
             </div>
-            <nav class="app-actions" aria-label="Workspace">
-                <a class="secondary-button button-link" href="/">Console</a>
+            <nav class="workspace-nav" aria-label="Workspace"><a href="/">Console</a><a href="/players" aria-current="page">Players</a><a href="/analytics">Analytics</a></nav>
+            <div class="app-actions">
                 <button id="playerLogout" class="secondary-button quiet-button" type="button">Log out</button>
-            </nav>
+            </div>
         </header>
 
         <main>

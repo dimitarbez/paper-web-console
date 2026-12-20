@@ -4,6 +4,8 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonSyntaxException;
 import dev.dimo.paperwebconsole.WebConsolePlugin;
+import dev.dimo.paperwebconsole.analytics.PlanAnalytics;
+import dev.dimo.paperwebconsole.analytics.PlanSource;
 import dev.dimo.paperwebconsole.auth.AuthManager;
 import dev.dimo.paperwebconsole.auth.AuthResult;
 import dev.dimo.paperwebconsole.auth.SessionInfo;
@@ -44,6 +46,7 @@ public final class WebConsoleServer {
     private final ConsoleBuffer consoleBuffer;
     private final PlayerManagement playerManagement;
     private final ServerHealth health;
+    private final PlanAnalytics analytics;
     private final HealthHistory healthHistory;
     private ScheduledExecutorService historyWorker;
     private BukkitTask healthTask;
@@ -65,6 +68,7 @@ public final class WebConsoleServer {
         this.authManager = authManager;
         this.consoleBuffer = consoleBuffer;
         this.playerManagement = new PlayerManagement(plugin, clock, playerHistory);
+        this.analytics = PlanSource.create(clock, plugin.getServer().getPluginManager().getPlugin("Plan"));
         this.health = new ServerHealth(plugin.getServer(), clock);
         this.healthHistory = new HealthHistory(clock);
     }
@@ -88,6 +92,19 @@ public final class WebConsoleServer {
 
             config.routes.get("/", ctx -> serveAdminPage(ctx, "/web/index.html"));
             config.routes.get("/players", ctx -> serveAdminPage(ctx, "/web/players.html"));
+            config.routes.get("/analytics", ctx -> serveAdminPage(ctx, "/web/analytics.html"));
+            config.routes.get("/api/analytics", ctx -> {
+                SessionInfo session = requireSession(ctx);
+                int days = PlanAnalytics.days(ctx.queryParam("days"));
+                String ip = ctx.ip();
+                ctx.future(() -> analytics.report(days).thenAccept(report -> {
+                    if (authManager.authenticateSession(session.token(), ip) == null) {
+                        writeJson(ctx, HttpStatus.FORBIDDEN, new BasicResponse(false, "Session expired. Log in again."));
+                    } else {
+                        writeJson(ctx, HttpStatus.OK, report);
+                    }
+                }));
+            });
             config.routes.get("/login", this::handleLoginPage);
             config.routes.get("/setup", this::handleSetupPage);
             config.routes.get("/api/status", this::handleStatus);
@@ -177,6 +194,7 @@ public final class WebConsoleServer {
             healthTask.cancel();
             healthTask = null;
         }
+        analytics.close();
         playerManagement.stop();
         disconnectAll("Server stopping.");
         if (app != null) {
@@ -427,7 +445,7 @@ public final class WebConsoleServer {
     }
 
     private void applySecurityHeaders(Context ctx) {
-        boolean playerRoute = ctx.path().equals("/players") || ctx.path().equals("/api/players") || ctx.path().startsWith("/api/players/");
+        boolean playerRoute = ctx.path().equals("/analytics") || ctx.path().equals("/api/analytics") || ctx.path().equals("/players") || ctx.path().equals("/api/players") || ctx.path().startsWith("/api/players/");
         if (playerRoute) {
             ctx.header("Cache-Control", "private, no-store");
             ctx.header("X-Robots-Tag", "noindex, nofollow");

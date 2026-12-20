@@ -21,6 +21,10 @@ dependencies {
     testImplementation(platform("org.junit:junit-bom:5.12.1"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    // The SQLite driver is already provided by Paper at runtime, not shaded into this plugin.
+    val localSqlite = providers.gradleProperty("testSqliteJar")
+    if (localSqlite.isPresent) testRuntimeOnly(files(localSqlite.get()))
+    else testRuntimeOnly("org.xerial:sqlite-jdbc:3.42.0.1")
 }
 
 java {

@@ -22,17 +22,17 @@
     <meta name="twitter:image:alt" content="Paper Web Console, Minecraft server admin">
     <meta name="twitter:image" content="https://raw.githubusercontent.com/dimitarbez/paper-web-console/main/src/main/resources/web/assets/share-preview-v1.png">
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-v2.png">
-    <link rel="stylesheet" href="/assets/styles.css?v=0.10.0">
+    <link rel="stylesheet" href="/assets/styles.css?v=0.12.0">
 </head>
 <body class="page console-page">
     <div class="app-shell">
-        <header class="app-header">
+        <header class="app-header workspace-header">
             <div class="brand-lockup">
                 <img class="brand-mark" src="/assets/brand-mark-v2.png" alt="">
                 <span class="brand-name">Paper Web Console</span>
             </div>
+            <nav class="workspace-nav" aria-label="Workspace"><a href="/" aria-current="page">Console</a><a href="/players">Players</a><a href="/analytics">Analytics</a></nav>
             <div class="app-actions">
-                <a class="secondary-button button-link" href="/players">Players</a>
                 <button id="panelToggle" class="secondary-button mobile-panel-toggle" type="button" aria-haspopup="dialog" aria-controls="healthDrawer" aria-expanded="false">Health</button>
             </div>
         </header>
