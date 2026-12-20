@@ -6,9 +6,9 @@ Paper Web Console is a PaperMC plugin for running Minecraft server commands, wat
 
 The screenshots use a local test server and fictional players. Analytics screenshots show synthetic Plan data.
 
-![Activity report with the shared workspace navigation, period selection and daily trends](docs/screenshots/analytics-desktop.webp)
+![Activity report with first-time and returning player trends, comparisons, and a weekday heatmap](docs/screenshots/analytics-desktop.webp)
 
-<img src="docs/screenshots/analytics-mobile.webp" width="320" alt="Mobile Engagement view with retention, game modes and AFK reporting" />
+<img src="docs/screenshots/analytics-mobile.webp" width="320" alt="Mobile Performance view with missing sample coverage, TPS threshold and a day inspector" />
 
 ![Desktop Players page showing the searchable directory, last-seen timestamps, and server access controls](docs/screenshots/players-desktop.png)
 
