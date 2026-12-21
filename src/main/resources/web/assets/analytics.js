@@ -1,4 +1,5 @@
 import { fetchJson } from "./shared.js";
+import { rankingView } from "./rankings.js?v=0.13.0";
 
 const el = (tag, cls, text) => {
     const n = document.createElement(tag);
@@ -31,12 +32,14 @@ const svgEl = (tag, attrs) => {
     for (const [key,val] of Object.entries(attrs)) n.setAttribute(key, String(val));
     return n;
 };
-let payload = null, pending = 0;
+let payload = null, payloadKind = "", inFlight = "", pending = 0;
+const reportKind = view => view==="rankings" ? "rankings" : "report";
+const matches = ({view,days}) => payload?.days===days && payloadKind===reportKind(view);
 let activityMetric = "players", performanceMetric = "load";
 function state() {
     const url = new URL(location.href), days = Number(url.searchParams.get("days")), view = url.hash.slice(1);
     return {days: [7, 30, 90].includes(days) ? days : 7,
-        view: ["engagement", "performance"].includes(view) ? view : "activity"};
+        view: ["engagement", "performance", "rankings"].includes(view) ? view : "activity"};
 }
 function card(title, subtitle) {
     const c = el("section", "report-card"), head = el("div", "chart-heading");
@@ -404,9 +407,16 @@ function showReport(focusView, focusMetric) {
     });
     document.querySelectorAll("[data-days]").forEach(b => b.setAttribute("aria-pressed",String(Number(b.dataset.days)===days)));
     const root=id("report");
-    if (!payload || payload.days !== days) return;
+    if (!matches({view,days})) return;
     root.replaceChildren();root.setAttribute("aria-busy","false");
     if (!payload.available) { empty("Analytics unavailable",payload.message || "No Plan history is available.");return; }
+    if (view==="rankings") {
+        id("reportDates").textContent=utc(payload.start)+" – "+utc(payload.end-DAY)+" UTC · "+days+" complete days";
+        id("reportFresh").textContent="Signed-in admins only";
+        root.append(rankingView(payload));
+        id("announce").textContent="Rankings report loaded for "+days+" days.";
+        return;
+    }
     id("reportDates").textContent=utc(payload.start)+" – "+utc(payload.today-DAY)+" UTC · "+days+" complete days";
     id("reportFresh").textContent=view==="performance" ? "Today shown separately"
         : "vs "+utc(payload.comparison.start)+" – "+utc(payload.comparison.end-DAY);
@@ -427,19 +437,25 @@ function empty(title,message) {
     id("report").replaceChildren(n);id("report").setAttribute("aria-busy","false");id("announce").textContent=title;
 }
 async function load() {
-    const {days}=state(),ticket=++pending;payload=null;showReport();
+    const {view,days}=state(),kind=reportKind(view),key=kind+days;
+    if (inFlight===key) return;
+    const ticket=++pending;
+    inFlight=key;payload=null;showReport();
     id("report").replaceChildren();id("report").setAttribute("aria-busy","true");
     id("reportDates").textContent="Loading "+days+" days…";id("reportFresh").textContent="";
     try {
-        const result=await fetchJson("/api/analytics?days="+days);
+        const route=kind==="rankings"?"/api/analytics/rankings":"/api/analytics";
+        const result=await fetchJson(route+"?days="+days);
         if (ticket!==pending) return;
-        payload=result;
+        payload=result;payloadKind=kind;
         if (!result.available) id("reportDates").textContent="No report available";
         showReport();
     } catch(e) {
         if (ticket!==pending) return;
         if (e.status===403||e.status===401) { location.replace("/login");return; }
         id("reportDates").textContent="Report unavailable";empty("Couldn’t load analytics","Check your connection and try again.");
+    } finally {
+        if (ticket===pending) inFlight="";
     }
 }
 document.querySelectorAll("[data-days]").forEach(b=>b.onclick=()=>{
@@ -447,9 +463,9 @@ document.querySelectorAll("[data-days]").forEach(b=>b.onclick=()=>{
     const url=new URL(location.href);url.searchParams.set("days",b.dataset.days);
     history.pushState(null,"",url);load();
 });
-function restore() { if(!payload || payload.days!==state().days)load();else showReport(); }
+function restore() { if(!matches(state()))load();else showReport(); }
 window.addEventListener("popstate",restore);
-window.addEventListener("hashchange",()=>{ if(payload)showReport(); });
+window.addEventListener("hashchange",restore);
 id("analyticsLogout").onclick=async()=>{
     try { await fetchJson("/api/auth/logout",{method:"POST"});location.replace("/login"); }
     catch { id("reportFresh").textContent="Log out failed. Try again.";id("announce").textContent="Log out failed. Try again."; }

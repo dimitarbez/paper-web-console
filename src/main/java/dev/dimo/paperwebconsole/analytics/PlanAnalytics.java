@@ -15,8 +15,9 @@ public final class PlanAnalytics implements AutoCloseable {
         Thread t = new Thread(r, "paper-web-console-analytics"); t.setDaemon(true); return t;
     });
     // At most three windows exist; concurrent refreshes for a window share one query.
-    private final Map<Integer,Cached> cache = new HashMap<>();
-    record Cached(long expires, CompletableFuture<Report> report) {}
+    private final Map<Integer,Cached<Report>> cache = new HashMap<>();
+    private final Map<Integer,Cached<PlanRankings.Report>> rankingCache = new HashMap<>();
+    record Cached<T>(long expires, CompletableFuture<T> report) {}
     record Database(Connection connection, String uuid) {}
     interface Source { Database open() throws Exception; }
     PlanAnalytics(Clock clock, Source source) { this.clock = clock; this.source = source; }
@@ -37,7 +38,7 @@ public final class PlanAnalytics implements AutoCloseable {
     public synchronized CompletableFuture<Report> report(int days) {
         if (days != 7 && days != 30 && days != 90) throw new IllegalArgumentException("Unsupported reporting period.");
         long now = clock.millis();
-        Cached old = cache.get(days);
+        var old = cache.get(days);
         if (old != null && (!old.report.isDone() || old.expires > now)) return old.report;
         var future = CompletableFuture.supplyAsync(() -> {
             try {
@@ -46,10 +47,31 @@ public final class PlanAnalytics implements AutoCloseable {
             } catch (Unavailable ex) { return Report.unavailable(ex.getMessage(), now, days); }
             catch (Exception | LinkageError ex) { return Report.unavailable("Plan history could not be read. Check the installed Plan version, database and server identity.", now, days); }
         }, worker);
-        cache.put(days, new Cached(Math.min(now + 60_000, (Math.floorDiv(now,DAY)+1)*DAY),future));
+        cache.put(days, new Cached<>(expiry(now), future));
         return future;
     }
-    @Override public synchronized void close() { cache.clear(); worker.shutdownNow(); }
+    public synchronized CompletableFuture<PlanRankings.Report> rankings(int days) {
+        if (days != 7 && days != 30 && days != 90) throw new IllegalArgumentException("Unsupported ranking period.");
+        long now = clock.millis();
+        var old = rankingCache.get(days);
+        if (old != null && (!old.report.isDone() || old.expires > now)) return old.report;
+        var result = CompletableFuture.supplyAsync(() -> {
+            try {
+                Database db = source.open();
+                try (Connection c = db.connection()) { return PlanRankings.query(c, db.uuid(), now, days); }
+            } catch (Unavailable ex) {
+                return PlanRankings.Report.unavailable(ex.getMessage(), now, days);
+            } catch (Exception | LinkageError ex) {
+                return PlanRankings.Report.unavailable("Rankings could not read Plan’s local history. Check the Plan version and database.", now, days);
+            }
+        }, worker);
+        rankingCache.put(days, new Cached<>(expiry(now), result));
+        return result;
+    }
+
+    private static long expiry(long now) { return Math.min(now + 60_000, (Math.floorDiv(now,DAY)+1)*DAY); }
+
+    @Override public synchronized void close() { cache.clear(); rankingCache.clear(); worker.shutdownNow(); }
     static class Unavailable extends Exception { Unavailable(String reason) { super(reason); } }
     public record Report(boolean available, String message, long generatedAt, int days, long start, long today,
                          String zone, List<Day> daily, Totals totals, Comparison comparison, Cohort retention,

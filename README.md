@@ -53,12 +53,15 @@ Open **Analytics** in the workspace header after signing in. Choose **7**, **30*
 | Activity | Comparable period changes, a daily first-time/returning or Active/AFK chart, and a UTC weekday and time-of-day join heatmap. |
 | Engagement | Seven-day return cohorts, active/AFK time, average visit and game-mode breakdown. |
 | Performance | Days with low TPS and sample coverage, with one switchable trend for concurrent players, mean and low TPS, CPU or RAM. |
+| Rankings | Five playful, admin-only server awards for active time, PvP kills, mob kills, completed visits and deaths. |
 
-**Source and scope.** Optional integration with the local **Plan (Player Analytics)** plugin using its SQLite backend, verified against **Plan 5.6 build 2965**. Sign-in is required for both the page and API. The console opens Plan’s existing database in read-only mode and scopes reports to the local server UUID. It never calls the Plan web port, exposes the database, or copies individual player records to the browser. Plan’s own webserver can be disabled; its access settings remain separate. The console, health panel and player management still work without Plan; Analytics explains when the source is unavailable. MySQL and network-wide reporting are not supported.
+**Source and scope.** Optional integration with the local **Plan (Player Analytics)** plugin using its SQLite backend, verified against **Plan 5.6 build 2965**. Sign-in is required for both the page and API. The console opens Plan’s existing database in read-only mode and scopes reports to the local server UUID. It never calls the Plan web port or exposes raw data. Overview reports contain aggregates only. The signed-in Rankings tab includes player display names and aggregate scores, not identifiers, addresses, opponents, or raw events. Plan’s own webserver can be disabled; its access settings remain separate. The console, health panel and player management still work without Plan; Analytics explains when the source is unavailable. MySQL and network-wide reporting are not supported.
 
 **Metric definitions.** The selected window contains the last 7, 30, or 90 *complete* UTC days. Counters compare like-length windows; the separately marked partial today is not included. A visit is a completed Plan session attributed to the date it started. Distinct players cannot be added across days; first-time and returning status uses the local Plan registration date. The join heatmap shows the mean number of recorded session starts per occurrence of each weekday and time slot, not unique players or uptime. Click a cell, or use arrow keys while one is focused. Each chart always shows the complete selected period. Point to or tap any date to update its readout, or Tab to the chart and inspect dates with the arrow keys. A **View daily data** disclosure provides the same values as a native table.
 
 The return cohort is shifted seven days earlier to allow a full observation window; a return is a completed session that started between 24 hours and seven days after first registration. An empty cohort has no percentage. Performance counts actual saved samples: below 18 TPS is a dip and below 10 TPS is severe, matching Plan’s documented threshold defaults. Days without samples are unknown, not healthy or down. CPU and RAM are Plan measurements, distinct from live Paper health. Reports are cached for up to 60 seconds; Plan’s own recording schedule may introduce additional delay.
+
+**Rankings.** Open `/analytics?days=30#rankings` for the same complete-day window. Active time is ranked by whole seconds after tracked AFK; PvP uses Plan’s player-kill events on their UTC date, separate from mob kills. Session-based scores are attributed to the completed session’s start date. There are no ranks for a zero score. Ties use competition ranks (1, 1, 3), with up to 20 visible entries across the top 10 places and any excluded names at the tied cutoff counted. Lack of recorded events is not evidence the event never happened.
 
 The presentation draws on [Plan’s Day by Day, Punchcard, and performance graph data](https://github.com/plan-player-analytics/Plan/blob/master/Plan/json-endpoints.md) and [Plan’s documented TPS thresholds](https://github.com/plan-player-analytics/Plan/wiki/Bukkit-Configuration), not Plan's HTTP service.
 
@@ -291,6 +294,7 @@ HTTP routes:
 
 - `GET /analytics` (signed-in workspace)
 - `GET /api/analytics?days=7|30|90` (aggregate report, private/no-store)
+- `GET /api/analytics/rankings?days=7|30|90` (admin-only names and positive scores, private/no-store)
 
 - `GET /`
 - `GET /players` (authenticated Players page)

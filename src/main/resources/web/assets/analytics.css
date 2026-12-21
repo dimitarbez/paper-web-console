@@ -115,3 +115,25 @@
 @media(pointer:coarse){.heat-grid .heat-slot{min-height:2rem}}
 
 .chart-hint{display:block;margin-top:.3rem;font-size:.72rem;color:var(--text-muted)}
+
+/* Server awards are scannable without a separate filter or a horizontally scrolling table. */
+.rankings-view{display:grid;gap:.9rem}
+.rankings-heading h2{font-size:clamp(1.33rem,3vw,1.72rem);letter-spacing:-.026em}
+.ranking-coverage{color:var(--text-muted);margin-top:.3rem;font-size:.8rem}
+.ranking-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:.9rem}
+.ranking-card .ranking-metric{font:600 .75rem/1.45 var(--mono);color:var(--accent);margin-bottom:.28rem}
+.ranking-card h3{font-size:clamp(1.08rem,2.5vw,1.22rem);margin-bottom:.3rem;color:var(--text)}
+.ranking-card .ranking-description{line-height:1.42;margin-bottom:.65rem}
+.rank-rows{display:grid;gap:.13rem;margin:0;padding:0;list-style:none;min-width:0}
+.rank-row{display:grid;grid-template-columns:2.9rem minmax(0,1fr) auto;gap:.55rem;align-items:center;padding:.5rem .55rem;border-bottom:1px solid var(--border);min-height:2.45rem}
+.rank-row[data-place="1"]{background:#f0a4860c;border:1px solid #816050;border-radius:.5rem}
+.rank-place,.rank-score{font:550 .79rem/1.3 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rank-place{color:var(--text-muted)}
+.rank-row[data-place="1"] .rank-place{color:var(--accent)}
+.rank-player{min-width:0;overflow-wrap:anywhere;color:var(--text)}
+.rank-tie{display:inline-block;color:var(--text-muted);border:1px solid var(--border);border-radius:.3rem;padding:.06rem .27rem;font-size:.65rem;white-space:nowrap;vertical-align:.07em}
+.ranking-card .rank-foot{margin-top:.6rem;font-size:.75rem}
+.ranking-card .rank-empty{border:1px dashed var(--border);padding:.75rem;border-radius:.5rem;margin-top:.65rem;color:var(--text-soft)}
+.ranking-card .rank-more{border-top:0;margin-top:.37rem}
+@media(max-width:700px){.ranking-grid{grid-template-columns:minmax(0,1fr)}.report-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.14rem}.report-nav a{text-align:center;padding:.82rem .12rem}}
+@media(max-width:410px){.report-nav a{font-size:.75rem}.rank-row{grid-template-columns:2.4rem minmax(0,1fr) auto;gap:.35rem}}

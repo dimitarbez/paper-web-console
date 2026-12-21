@@ -93,6 +93,18 @@ public final class WebConsoleServer {
             config.routes.get("/", ctx -> serveAdminPage(ctx, "/web/index.html"));
             config.routes.get("/players", ctx -> serveAdminPage(ctx, "/web/players.html"));
             config.routes.get("/analytics", ctx -> serveAdminPage(ctx, "/web/analytics.html"));
+            config.routes.get("/api/analytics/rankings", ctx -> {
+                SessionInfo session = requireSession(ctx);
+                int days = PlanAnalytics.days(ctx.queryParam("days"));
+                String ip = ctx.ip();
+                ctx.future(() -> analytics.rankings(days).thenAccept(report -> {
+                    if (authManager.authenticateSession(session.token(), ip) == null) {
+                        writeJson(ctx, HttpStatus.FORBIDDEN, new BasicResponse(false, "Session expired. Log in again."));
+                    } else {
+                        writeJson(ctx, HttpStatus.OK, report);
+                    }
+                }));
+            });
             config.routes.get("/api/analytics", ctx -> {
                 SessionInfo session = requireSession(ctx);
                 int days = PlanAnalytics.days(ctx.queryParam("days"));
@@ -445,7 +457,7 @@ public final class WebConsoleServer {
     }
 
     private void applySecurityHeaders(Context ctx) {
-        boolean playerRoute = ctx.path().equals("/analytics") || ctx.path().equals("/api/analytics") || ctx.path().equals("/players") || ctx.path().equals("/api/players") || ctx.path().startsWith("/api/players/");
+        boolean playerRoute = ctx.path().equals("/analytics") || ctx.path().equals("/api/analytics") || ctx.path().startsWith("/api/analytics/") || ctx.path().equals("/players") || ctx.path().equals("/api/players") || ctx.path().startsWith("/api/players/");
         if (playerRoute) {
             ctx.header("Cache-Control", "private, no-store");
             ctx.header("X-Robots-Tag", "noindex, nofollow");
