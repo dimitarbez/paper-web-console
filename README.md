@@ -8,7 +8,7 @@ The screenshots use a local test server and fictional players. Analytics screens
 
 ![Activity report with first-time and returning player trends, comparisons, and a weekday heatmap](docs/screenshots/analytics-desktop.webp)
 
-<img src="docs/screenshots/analytics-mobile.webp" width="320" alt="Mobile Performance view with missing sample coverage, TPS threshold and a day inspector" />
+<img src="docs/screenshots/analytics-mobile.webp" width="320" alt="Mobile Performance view with sample coverage, the TPS threshold, direct chart details and a daily data table" />
 
 ![Desktop Players page showing the searchable directory, last-seen timestamps, and server access controls](docs/screenshots/players-desktop.png)
 
