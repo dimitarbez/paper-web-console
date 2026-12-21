@@ -10,6 +10,8 @@ The screenshots use a local test server and fictional players. Analytics screens
 
 <img src="docs/screenshots/analytics-mobile.webp" width="320" alt="Mobile Performance view with sample coverage, the TPS threshold, direct chart details and a daily data table" />
 
+<img src="docs/screenshots/rankings-mobile.webp" width="320" alt="Mobile Rankings with fictional player awards, a shared first place and separate PvP scores" />
+
 ![Desktop Players page showing the searchable directory, last-seen timestamps, and server access controls](docs/screenshots/players-desktop.png)
 
 <img src="docs/screenshots/player-profile-mobile.png" width="390" alt="Mobile player profile showing saved activity and archived sign-ins" />
