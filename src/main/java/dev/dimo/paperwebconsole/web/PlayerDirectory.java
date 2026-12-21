@@ -31,6 +31,18 @@ final class PlayerDirectory {
         return new Page<>(page, pageCount, items.size(), List.copyOf(items.subList(start, start + Math.min(PAGE_SIZE, items.size() - start))));
     }
 
+    static Activity lastJoin(PlayerHistoryStore.Summary tracked, PaperPlayerRecords.Metadata paper, Long archivedLoginAt) {
+        Activity join = tracked == null || tracked.lastJoinedAt() == null ? null
+            : new Activity(tracked.lastJoinedAt(), Source.TRACKED_JOIN);
+        if (paper != null && paper.lastLoginAt() != null && (join == null || paper.lastLoginAt() > join.at())) {
+            join = new Activity(paper.lastLoginAt(), Source.PAPER_LOGIN);
+        }
+        if (archivedLoginAt != null && (join == null || archivedLoginAt > join.at())) {
+            join = new Activity(archivedLoginAt, Source.ARCHIVED_LOGIN);
+        }
+        return join;
+    }
+
     static Activity lastSeen(PlayerHistoryStore.Summary tracked, PaperPlayerRecords.Metadata paper) {
         Activity saved = savedActivity(paper);
         if (tracked == null) {
@@ -71,7 +83,7 @@ final class PlayerDirectory {
     }
 
     enum Source {
-        TRACKED_OBSERVATION, TRACKED_QUIT, SERVER_STOP, TRACKING_STOPPED, PAPER_LOGIN, PAPER_SAVE, FILE_METADATA, ARCHIVED_LOGIN
+        TRACKED_JOIN, TRACKED_OBSERVATION, TRACKED_QUIT, SERVER_STOP, TRACKING_STOPPED, PAPER_LOGIN, PAPER_SAVE, FILE_METADATA, ARCHIVED_LOGIN
     }
 
     record Query(int page, String search, Filter filter) {
@@ -118,6 +130,7 @@ final class PlayerDirectory {
     record Activity(long at, Source source) {
     }
 
-    record Entry(UUID uuid, String name, boolean online, boolean played, boolean whitelisted, boolean banned, Activity lastSeen) {
+    record Entry(UUID uuid, String name, boolean online, boolean played, boolean whitelisted, boolean banned,
+                 Activity lastSeen, Activity lastJoin, Long lastDisconnectedAt) {
     }
 }

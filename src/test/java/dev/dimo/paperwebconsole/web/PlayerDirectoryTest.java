@@ -57,10 +57,22 @@ class PlayerDirectoryTest {
         assertEquals(new PlayerDirectory.Activity(9_000, PlayerDirectory.Source.FILE_METADATA), PlayerDirectory.lastSeen(null, fallback));
         assertNull(PlayerDirectory.lastSeen(null, null));
 
-        var tracked = new PlayerHistoryStore.Summary("Veteran", new PlayerHistoryStore.Session(1_000, JOIN, QUIT, 2_500L));
+        var tracked = new PlayerHistoryStore.Summary("Veteran", new PlayerHistoryStore.Session(1_000, JOIN, QUIT, 2_500L), 1_000L, 2_500L);
         assertEquals(new PlayerDirectory.Activity(2_500, PlayerDirectory.Source.TRACKED_QUIT), PlayerDirectory.lastSeen(tracked, metadata));
         var laterLogin = new PaperPlayerRecords.Metadata("Veteran", 1_000L, 3_500L, null, 9_000L);
         assertEquals(new PlayerDirectory.Activity(3_500, PlayerDirectory.Source.PAPER_LOGIN), PlayerDirectory.lastSeen(tracked, laterLogin));
+    }
+
+    @Test
+    void directoryUsesOnlyKnownJoinsAndLabelsTheirSource() {
+        var saveOnly = new PaperPlayerRecords.Metadata(null, 500L, null, 3_000L, 9_000L);
+        assertNull(PlayerDirectory.lastJoin(null, saveOnly, null));
+        var tracked = new PlayerHistoryStore.Summary("Player", new PlayerHistoryStore.Session(1_000, JOIN, QUIT, 1_500L), 1_000L, 1_500L);
+        var tied = new PaperPlayerRecords.Metadata("Player", 500L, 1_000L, 3_000L, 9_000L);
+        assertEquals(new PlayerDirectory.Activity(1_000, PlayerDirectory.Source.TRACKED_JOIN), PlayerDirectory.lastJoin(tracked, tied, 1_000L));
+        var later = new PaperPlayerRecords.Metadata("Player", 500L, 2_000L, 3_000L, 9_000L);
+        assertEquals(new PlayerDirectory.Activity(2_000, PlayerDirectory.Source.PAPER_LOGIN), PlayerDirectory.lastJoin(tracked, later, 1_900L));
+        assertEquals(new PlayerDirectory.Activity(2_500, PlayerDirectory.Source.ARCHIVED_LOGIN), PlayerDirectory.lastJoin(tracked, later, 2_500L));
     }
 
     @Test
@@ -79,6 +91,6 @@ class PlayerDirectoryTest {
     }
 
     private static PlayerDirectory.Entry player(int id, String name, boolean online, boolean played, boolean whitelist, boolean banned) {
-        return new PlayerDirectory.Entry(new UUID(0, id), name, online, played, whitelist, banned, null);
+        return new PlayerDirectory.Entry(new UUID(0, id), name, online, played, whitelist, banned, null, null, null);
     }
 }

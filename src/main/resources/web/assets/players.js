@@ -7,16 +7,7 @@ const searchInput = id("playerSearch");
 const filterInput = id("playerFilter");
 const views = document.querySelectorAll("[data-view]");
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-const activitySources = {
-    TRACKED_OBSERVATION: "Tracked observation",
-    TRACKED_QUIT: "Tracked disconnect",
-    SERVER_STOP: "Server stopped",
-    TRACKING_STOPPED: "Tracking stopped",
-    PAPER_LOGIN: "Paper login record",
-    PAPER_SAVE: "Paper save timestamp",
-    FILE_METADATA: "File timestamp · approximate",
-    ARCHIVED_LOGIN: "Archived sign-in"
-};
+id("playerTimeZone").textContent = "Times in " + dateFormat.resolvedOptions().timeZone.replaceAll("_", " ") + ".";
 const coverageMessages = {
     LOADING: "Reading saved Paper player records…",
     PARTIAL: "Some saved Paper player records could not be read.",
@@ -218,19 +209,29 @@ function playerRow(player) {
     identity.append(element("span", "directory-name", player.name ?? "Unknown username"), element("span", "directory-uuid", player.uuid));
     const status = element("span", "directory-state", presence(player));
     status.dataset.tone = player.online ? "live" : "";
-    const activity = element("span", "directory-activity");
-    if (player.online) {
-        activity.textContent = "Now";
-    } else if (player.lastSeen) {
-        activity.append(dateNode(player.lastSeen.at), element("span", "player-note", activitySources[player.lastSeen.source]));
-    } else {
-        activity.textContent = player.played ? "Date unavailable" : "No recorded play";
+    const joined = player.lastJoin;
+    const joinedNote = joined?.source === "PAPER_LOGIN" ? "Paper sign-in"
+        : joined?.source === "ARCHIVED_LOGIN" ? "Archived sign-in" : "";
+    const previousQuit = player.lastDisconnectedAt != null && (player.online || (joined && player.lastDisconnectedAt < joined.at));
+    const lastJoin = directoryEvent("Last join", "join", joined?.at, joinedNote);
+    const lastQuit = directoryEvent("Last disconnect", "quit", player.lastDisconnectedAt, previousQuit ? "Previous session" : "");
+    for (const [key, node] of [["status", status], ["join", lastJoin], ["quit", lastQuit]]) {
+        node.id = "player-" + player.uuid + "-" + key;
     }
+    button.setAttribute("aria-describedby", [status.id, lastJoin.id, lastQuit.id].join(" "));
     const arrow = element("span", "directory-next", "›");
     arrow.setAttribute("aria-hidden", "true");
-    button.append(identity, status, activity, arrow);
+    button.append(identity, status, lastJoin, lastQuit, arrow);
     row.append(button);
     return row;
+}
+
+function directoryEvent(label, kind, timestamp, note) {
+    const cell = element("span", "directory-event directory-" + kind);
+    cell.append(element("span", "directory-event-label", label));
+    cell.append(timestamp == null ? element("span", "player-note", "Not recorded") : dateNode(timestamp));
+    if (note) cell.append(element("span", "player-note", note));
+    return cell;
 }
 
 function findRow(uuid) {

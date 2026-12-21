@@ -80,7 +80,8 @@ public final class PlayerHistoryStore {
 
     Summary summary(UUID uuid) {
         StoredProfile profile = profiles.get(uuid);
-        return profile == null ? null : new Summary(profile.name(), view(uuid, profile.latest()));
+        return profile == null ? null : new Summary(profile.name(), view(uuid, profile.latest()),
+            profile.lastJoinedAt(), profile.lastDisconnectedAt());
     }
 
     Timeline timeline(UUID uuid) throws IOException {
@@ -177,7 +178,15 @@ public final class PlayerHistoryStore {
     }
 
     private static StoredProfile summarize(StoredHistory history) {
-        return new StoredProfile(history.name(), history.sessions().getFirst());
+        // Summarize at index/write time. Listing a page never opens player-history files.
+        Long joined = null;
+        Long disconnected = null;
+        for (var session : history.sessions()) { // newest session first
+            if (joined == null && session.start() == Start.JOIN) joined = session.at();
+            if (disconnected == null && session.end() == End.QUIT) disconnected = session.endedAt();
+            if (joined != null && disconnected != null) break;
+        }
+        return new StoredProfile(history.name(), history.sessions().getFirst(), joined, disconnected);
     }
 
     private Session view(UUID uuid, StoredSession session) {
@@ -203,10 +212,10 @@ public final class PlayerHistoryStore {
     public record Timeline(Long firstTrackedJoinAt, boolean truncated, List<Session> sessions) {
     }
 
-    public record Summary(String name, Session latest) {
+    public record Summary(String name, Session latest, Long lastJoinedAt, Long lastDisconnectedAt) {
     }
 
-    private record StoredProfile(String name, StoredSession latest) {
+    private record StoredProfile(String name, StoredSession latest, Long lastJoinedAt, Long lastDisconnectedAt) {
     }
 
     private record StoredSession(long at, Start start, End end, Long endedAt, UUID id) {

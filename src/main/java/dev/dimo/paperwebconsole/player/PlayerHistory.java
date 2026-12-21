@@ -91,7 +91,10 @@ public final class PlayerHistory implements Listener {
         UUID uuid = player.getUniqueId();
         if (connections.get(uuid) == player) {
             connections.remove(uuid);
-            finish(uuid, clock.millis(), PlayerHistoryStore.End.QUIT);
+            // Some Paper lifecycles disconnect players before disabling plugins.
+            // Keep that distinct from a user disconnect even in that ordering.
+            var reason = plugin.getServer().isStopping() ? PlayerHistoryStore.End.SERVER_STOP : PlayerHistoryStore.End.QUIT;
+            finish(uuid, clock.millis(), reason);
         }
     }
 

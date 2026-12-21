@@ -114,7 +114,7 @@
 .directory-columns,
 .directory-row {
     display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(5.5rem, 0.55fr) minmax(0, 1fr) 0.75rem;
+    grid-template-columns: minmax(0, 1.25fr) minmax(5.5rem, 0.65fr) repeat(2, minmax(0, 1fr)) 0.75rem;
     align-items: center;
     gap: var(--space-3);
     padding-inline: var(--space-4);
@@ -152,7 +152,7 @@
 .directory-row:active { background: var(--surface-hover); }
 
 .directory-identity,
-.directory-activity {
+.directory-event {
     display: grid;
     gap: 0.125rem;
     min-width: 0;
@@ -164,7 +164,10 @@
 .profile-uuid { margin-top: var(--space-1); overflow-wrap: anywhere; }
 .directory-state { display: flex; align-items: center; gap: var(--space-2); color: var(--text-soft); font-size: 0.8125rem; }
 .directory-state[data-tone="live"] { color: var(--success); }
-.directory-activity { color: var(--text-soft); font-size: 0.8125rem; }
+.directory-event { color: var(--text-soft); font-size: 0.8125rem; }
+.directory-time-legend { margin: 0; padding: 0 var(--space-4) var(--space-3); }
+.directory-event-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.directory-event time { font-variant-numeric: tabular-nums; }
 .directory-next { color: var(--accent); text-align: end; font-size: 1rem; }
 
 .directory-empty {
@@ -283,25 +286,30 @@
     .directory-row:hover { background: var(--surface-hover); }
 }
 
-@media (max-width: 820px) {
+@media (max-width: 1024px) {
     .players-workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "access" "directory"; }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
     .players-heading { margin-block: var(--space-4) var(--space-3); }
     .players-workspace { gap: var(--space-3); }
     .directory-columns { display: none; }
     .directory-rows { border-top: 1px solid var(--border); }
     .directory-row {
-        grid-template-columns: minmax(0, 1fr) auto 0.625rem;
-        grid-template-areas: "identity state next" "activity activity next";
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 0.625rem;
+        grid-template-areas: "identity state next" "join quit next";
         column-gap: var(--space-2);
         row-gap: var(--space-1);
         padding-block: var(--space-3);
     }
-    .directory-state { grid-area: state; align-self: start; }
+    .directory-state { grid-area: state; align-self: start; justify-self: end; }
     .directory-identity { grid-area: identity; }
-    .directory-activity { grid-area: activity; display: flex; flex-wrap: wrap; column-gap: var(--space-2); }
+    .directory-join { grid-area: join; }
+    .directory-quit { grid-area: quit; }
+    .directory-event { align-self: start; padding-top: var(--space-1); }
+    .directory-event-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; color: var(--text-muted); font-size: 0.75rem; }
+    .directory-uuid { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .directory-time-legend { padding-inline: var(--space-3); }
     .directory-next { grid-area: next; }
     .directory-columns, .directory-row, .directory-pager, .player-search, .player-views { padding-inline: var(--space-3); }
     .paper-dates > div { grid-template-columns: minmax(0, 1fr); gap: 0; }

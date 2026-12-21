@@ -22,7 +22,7 @@
     <meta name="twitter:image" content="https://raw.githubusercontent.com/dimitarbez/paper-web-console/main/src/main/resources/web/assets/share-preview-v1.png">
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-v2.png">
     <link rel="stylesheet" href="/assets/styles.css?v=0.12.0">
-    <link rel="stylesheet" href="/assets/players.css?v=0.10.0">
+    <link rel="stylesheet" href="/assets/players.css?v=0.13.0">
 </head>
 <body class="page players-page">
     <div class="players-shell">
@@ -99,10 +99,11 @@
                             </select>
                         </label>
                     </form>
+                    <p class="directory-time-legend player-note"><span id="playerTimeZone"></span> Disconnects are shown only when recorded.</p>
                     <p id="playerCoverage" class="player-note directory-coverage" role="status" hidden></p>
                     <div id="directoryResults" class="directory-results" aria-busy="true">
                         <div id="directoryColumns" class="directory-columns" aria-hidden="true" hidden>
-                            <span>Player</span><span>Status</span><span>Last seen</span><span></span>
+                            <span>Player</span><span>Status</span><span>Last join</span><span>Last disconnect</span><span></span>
                         </div>
                         <ul id="playerRows" class="directory-rows" aria-label="Players"></ul>
                         <p id="playerEmpty" class="directory-empty" role="status">Loading players…</p>
@@ -157,6 +158,6 @@
         </div>
     </dialog>
 
-    <script type="module" src="/assets/players.js?v=0.10.0"></script>
+    <script type="module" src="/assets/players.js?v=0.13.0"></script>
 </body>
 </html>

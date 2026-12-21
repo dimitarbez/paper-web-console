@@ -45,6 +45,7 @@ The screenshots use a local test server and fictional players. Analytics screens
 - authenticated analytics workspace with Activity, Engagement and Performance tabs, sharing the console’s navigation and mobile layout
 - dedicated Players page with a searchable directory, connection filters, and separate whitelist and ban views
 - per-player activity and session history, with moderation actions targeted by UUID
+- last join and last recorded disconnect directly in the Players list, in the viewer's time zone
 
 ## Analytics
 
@@ -72,6 +73,8 @@ The presentation draws on [Plan’s Day by Day, Punchcard, and performance graph
 Open **Players** in the console header or visit `/players` after signing in. Search the directory by name or UUID, filter for online or offline players, and open a profile to see its last recorded activity. Whitelist or ban entries that have never played stay in their own views. From a profile, you can add or remove its UUID from the whitelist, ban or unban it, or kick a connected player. You can also add a new username using **Server access**.
 
 ### Player history
+
+The directory shows **Last join** and **Last disconnect** without opening a profile. The newest recorded join can come from the tracked history, Paper's login record, or an archived sign-in. Only a tracked quit can supply a disconnect; saves, server shutdowns, and tracking gaps never count. After a player reconnects, an earlier disconnect is marked **Previous session**. **Not recorded** means the retained data has no matching event.
 
 - **Saved Paper activity** shows timestamps found in Paper's player saves. Approximate file timestamps are labeled separately from recorded logins.
 - **Session timeline** records new joins and quits to disk, keeping the latest 100 sessions per player across server restarts. An interrupted session may have an unknown end time.

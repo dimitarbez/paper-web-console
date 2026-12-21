@@ -57,6 +57,31 @@ class PlayerHistoryStoreTest {
     }
 
     @Test
+    void directoryKeepsLastRealJoinAndQuitAcrossReconnectAndRestarts() throws IOException {
+        var store = new PlayerHistoryStore(directory);
+        store.start(PLAYER, "Player", 100, OBSERVED);
+        store.finish(PLAYER, 110, TRACKING_STOPPED);
+        assertNull(store.summary(PLAYER).lastJoinedAt());
+        assertNull(store.summary(PLAYER).lastDisconnectedAt());
+        store.start(PLAYER, "Player", 200, JOIN);
+        store.finish(PLAYER, 250, QUIT);
+        store.start(PLAYER, "Player", 300, JOIN);
+        assertEquals(300L, store.summary(PLAYER).lastJoinedAt());
+        assertEquals(250L, store.summary(PLAYER).lastDisconnectedAt());
+        store.finish(PLAYER, 400, SERVER_STOP);
+        store.start(PLAYER, "Player", 450, OBSERVED);
+        var restored = new PlayerHistoryStore(directory);
+        restored.index();
+        assertEquals(INTERRUPTED, restored.summary(PLAYER).latest().end());
+        assertEquals(300L, restored.summary(PLAYER).lastJoinedAt());
+        assertEquals(250L, restored.summary(PLAYER).lastDisconnectedAt());
+        restored.start(PLAYER, "Player", 500, OBSERVED);
+        restored.finish(PLAYER, 550, QUIT);
+        assertEquals(300L, restored.summary(PLAYER).lastJoinedAt());
+        assertEquals(550L, restored.summary(PLAYER).lastDisconnectedAt());
+    }
+
+    @Test
     void abandonedOpenSessionHasNoEndAndCannotBeClosedByLaterQuit() throws IOException {
         var beforeCrash = new PlayerHistoryStore(directory);
         beforeCrash.start(PLAYER, "Player", 1_000, JOIN);

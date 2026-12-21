@@ -136,7 +136,8 @@ final class PlayerManagement {
             latest = new PlayerDirectory.Activity(archiveAt, PlayerDirectory.Source.ARCHIVED_LOGIN);
         }
         return new PlayerDirectory.Entry(uuid, name, online != null, online != null || profile.known(),
-            whitelisted != null, banned != null, latest);
+            whitelisted != null, banned != null, latest, PlayerDirectory.lastJoin(profile.tracked(), profile.paper(), archiveAt),
+            profile.tracked() == null ? null : profile.tracked().lastDisconnectedAt());
     }
 
     CompletableFuture<String> change(Runnable authorize, PlayerAction action, String clientIp) {
