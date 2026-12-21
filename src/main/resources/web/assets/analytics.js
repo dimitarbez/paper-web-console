@@ -13,6 +13,14 @@ const dates = new Intl.DateTimeFormat(undefined, {month: "short", day: "numeric"
 const full = x => x == null ? "—" : number.format(x);
 const duration = ms => ms == null ? "—" : ms < 60_000 && ms > 0 ? "<1 min"
     : ms < 3_600_000 ? Math.round(ms / 60_000) + " min" : full(ms / 3_600_000) + " h";
+const decimal = x => x == null ? "—" : rateNumber.format(x);
+const detailDuration = ms => {
+    if (ms == null) return "—";
+    if (ms > 0 && ms < 1000) return "<1 s";
+    const seconds = Math.floor(ms / 1000);
+    const h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60, sec = seconds % 60;
+    return [h ? h + " h" : "", m ? m + " min" : "", sec || !seconds ? sec + " s" : ""].filter(Boolean).join(" ");
+};
 const pct = (n, d) => d ? rateNumber.format(n * 100 / d) + "%" : "—";
 const cpu = x => x == null ? "—" : full(x) + "%";
 const memory = x => x == null ? "—" : full(x / 1024) + " GiB";
@@ -57,78 +65,131 @@ function legend(series) {
     }
     return list;
 }
-function plot(daily, series, opts = {}) {
-    const n = daily.length, chart = el("div", "trend"), maxValue = Math.max(0, ...series.flatMap(s => s.values.filter(Number.isFinite)));
-    if (!series.some(s => s.values.some(Number.isFinite))) {
-        chart.append(el("p", "no-chart", "Plan didn’t record samples for this metric in the selected dates.")); return chart;
+function plot(daily, series, opts) {
+    const n = daily.length, figure = el("figure", "trend");
+    const observed = series.flatMap(s => s.values.filter(Number.isFinite));
+    const dayTotal = i => series.reduce((sum, s) => sum + (s.values[i] ?? 0), 0);
+    const chartHasValues = observed.length > 0;
+    if (!chartHasValues || (opts.bars && !observed.some(v => v > 0))) {
+        const msg = !chartHasValues ? opts.noHistory
+            : (opts.unit === "Players" ? "No player visits recorded in this period." : "No playtime recorded in this period.");
+        figure.append(el("figcaption", "no-chart", msg));
+        return figure;
     }
-    const format = opts.format ?? full, min = opts.min ?? 0;
-    const max = opts.max ?? Math.max(1, Math.ceil(maxValue));
-    const w = 540, h = 150, top = 8, bottom = h - 2;
-    const x = i => (i + .5) * w / n, y = value => bottom - (bottom - top) * (value - min) / (max - min);
+
+    const axisFmt = opts.format ?? full, exact = opts.detailFormat ?? axisFmt;
+    const max = opts.max ?? Math.max(2, Math.ceil(Math.max(...observed)/2)*2);
+    const w = 540, h = 150, top = 7, bottom = h - 7, todayEdge = w - w/n;
+    const x = i => (i + .5) * w / n, y = value => bottom - (bottom - top) * value / max;
     const grid = el("div", "trend-grid"), axis = el("div", "trend-axis"), body = el("div", "trend-body");
-    const chartRoot = svgEl("svg", {viewBox: "0 0 " + w + " " + h, preserveAspectRatio: "none", class: "trend-svg", "aria-hidden": "true"});
+    const canvas = el("div", "trend-canvas");
+    const chartRoot = svgEl("svg", {
+        viewBox: "0 0 " + w + " " + h, preserveAspectRatio: "none", class: "trend-svg", focusable: "false", "aria-hidden": "true"
+    });
+    chartRoot.append(svgEl("rect", {x: todayEdge, width: w/n, y: top, height: bottom-top, class: "today-band"}));
     for (const fraction of [1, .5, 0]) {
-        const value = min + (max - min) * fraction;
+        const value = max * fraction;
         chartRoot.append(svgEl("line", {x1: 0, x2: w, y1: y(value), y2: y(value), class: "chart-rule"}));
-        axis.append(el("span", null, format(value)));
+        axis.append(el("span", null, axisFmt(value)));
     }
-    // The last slot is today, not a full day. Keep it visibly distinct and outside comparisons.
-    chartRoot.append(svgEl("rect", {x: w - w / n, width: w / n, y: top, height: bottom - top, class: "today-band"}));
-    if (opts.threshold) {
-        const ty = y(opts.threshold);
-        chartRoot.append(svgEl("line", {x1: 0, x2: w, y1: ty, y2: ty, class: "threshold-line"}));
-    }
+    if (opts.threshold) chartRoot.append(svgEl("line", {
+        x1: 0, x2: w, y1: y(opts.threshold), y2: y(opts.threshold), class: "threshold-line"
+    }));
     const lower = Array(n).fill(0);
     for (const s of series) {
         let path = "", continued = false;
         s.values.forEach((v, i) => {
             if (!Number.isFinite(v)) { continued = false; return; }
             if (opts.bars) {
-                const bw = w / n * .77, base = lower[i];
+                const bw = w/n*.76, base = lower[i];
                 lower[i] += v;
-                if (v > 0) chartRoot.append(svgEl("rect", {x: x(i) - bw / 2, y: y(lower[i]), width: bw,
-                    height: y(base) - y(lower[i]), class: "tone-" + s.tone}));
+                if (v > 0) chartRoot.append(svgEl("rect", {x: x(i)-bw/2, y: y(lower[i]), width: bw,
+                    height: y(base)-y(lower[i]), class: "tone-"+s.tone, "data-day": i}));
             } else {
-                path += (continued ? " L " : " M ") + x(i) + " " + y(v);
+                path += (continued ? " L " : " M ") + x(i)+" "+y(v);
                 continued = true;
-                if (n < 45 || !Number.isFinite(s.values[i - 1]) || !Number.isFinite(s.values[i + 1]))
-                    chartRoot.append(svgEl("circle", {cx: x(i), cy: y(v), r: 2.4, class: "tone-" + s.tone}));
+                if (n < 45 || !Number.isFinite(s.values[i-1]) || !Number.isFinite(s.values[i+1]))
+                    chartRoot.append(svgEl("circle", {cx: x(i), cy: y(v), r: 1.9, class: "tone-"+s.tone}));
             }
         });
-        if (!opts.bars && path) chartRoot.append(svgEl("path", {d: path, class: "trend-line tone-" + s.tone}));
+        if (!opts.bars && path) chartRoot.append(svgEl("path", {d: path, class: "trend-line tone-"+s.tone}));
     }
+    chartRoot.append(svgEl("line", {x1: todayEdge, x2: todayEdge, y1: top, y2: bottom, class: "today-rule"}));
+    const highlight = svgEl("rect", {width: w/n, y: top, height: bottom-top, class: "chart-highlight"});
     const cursor = svgEl("line", {y1: top, y2: bottom, class: "chart-cursor"});
-    chartRoot.append(cursor);
+    chartRoot.append(highlight, cursor);
+
     const labels = el("div", "trend-labels");
-    labels.append(el("span", null, utc(daily[0].date)), el("span", null, utc(daily[Math.floor(n / 2)].date)),
-        el("span", null, "Today · partial"));
-    const pickerLabel = el("label", "trend-inspector"), pickerTitle = el("span", "inspector-label", "Inspect a day");
-    const input = el("input");
-    input.type = "range"; input.min = 0; input.max = n - 1; input.step = 1;
-    const summary = el("p", "trend-value"); summary.setAttribute("aria-live", "polite");
-    pickerLabel.append(pickerTitle, input);
-    const select = idx => {
-        const d = daily[idx];
-        const label = utc(d.date) + (idx === n - 1 ? " · partial" : "");
-        input.value = idx;
-        input.setAttribute("aria-valuetext", label);
-        cursor.setAttribute("x1", x(idx)); cursor.setAttribute("x2", x(idx));
-        const measured = opts.inspect?.(d) ?? series.map(s => s.name + " " + format(s.values[idx])).join(" · ");
-        summary.replaceChildren(el("strong", null, label), el("span", null, d.covered ? measured : "No Plan history recorded yet."));
+    labels.append(el("span", null, utc(daily[0].date)), el("span", null, utc(daily[Math.floor((n-1)/2)].date)), el("span", "today-label", "Today*"));
+    const selectArea = el("button", "chart-target"); selectArea.type = "button";
+    selectArea.setAttribute("aria-label", "Inspect "+opts.unit.toLowerCase()+" by day");
+    selectArea.setAttribute("aria-describedby", "trend-keys trend-selected");
+    const help = el("span", "visually-hidden", "Use Left or Right to change day, Home or End to jump, or Escape to reset. The daily data table has all values.");
+    help.id = "trend-keys";
+
+    const footer = el("figcaption", "chart-caption");
+    const detail = el("div", "trend-value");
+    const interaction = el("span","chart-hint","Choose a date on the chart.");
+    const readout = el("p", "chart-readout");
+    readout.id = "trend-selected";
+    // Only keyboard/touch selections are announced. Mouse hover does not flood assistive output.
+    const announce = el("span", "visually-hidden");
+    announce.setAttribute("role", "status");
+    detail.append(readout, announce, interaction);
+    const key = legend(opts.threshold ? [...series, {name:opts.threshold+" TPS threshold",tone:"threshold"}] : series);
+    const meta = el("div", "trend-meta");
+    meta.append(el("span","chart-unit",opts.unit), key);
+    const footnote = el("p", "trend-note", "*Today is partial and not in the comparison.");
+    const missing = daily.slice(0,-1).some((_,i) => !series.some(s => Number.isFinite(s.values[i])));
+    if (missing) footnote.append(" Blank days have no data for this metric.");
+    const known = series[0].values.map((_,i)=>i).filter(i=>i<n-1 && series.some(s=>Number.isFinite(s.values[i])));
+    const highlightDefault = opts.selected ?? (opts.bars
+        ? known.reduce((best,i)=>dayTotal(i)>dayTotal(best) ? i : best,known.at(-1)??n-1)
+        : known.at(-1)??n-1);
+    function selectedData(i) {
+        const d = daily[i];
+        const prefix = utc(d.date)+(i===n-1?" · partial":"");
+        const values = !series.some(s=>Number.isFinite(s.values[i])) ? opts.noDay
+            : opts.inspect?.(d) ?? series.map(s=>s.name+" "+exact(s.values[i])).join(" · ");
+        return [prefix, values];
+    }
+    let pinned = highlightDefault, shown = -1;
+    function select(i, speak = false) {
+        i = Math.max(0, Math.min(n-1, i));
+        if (i !== shown) {
+            shown = i;
+            const [label, values] = selectedData(i);
+            highlight.setAttribute("x", i*w/n);
+            cursor.setAttribute("x1", x(i)); cursor.setAttribute("x2", x(i));
+            readout.replaceChildren(el("strong", null, label), el("span", null, values));
+        }
+        if (speak) announce.textContent = selectedData(i).join(". ");
+    }
+    const indexAt = e => {
+        const rect = selectArea.getBoundingClientRect();
+        return Math.max(0, Math.min(n-1, Math.floor((e.clientX-rect.left)*n/rect.width)));
     };
-    const pointer = e => {
-        const rect = chartRoot.getBoundingClientRect();
-        select(Math.max(0, Math.min(n - 1, Math.floor((e.clientX - rect.left) / rect.width * n))));
-    };
-    chartRoot.addEventListener("pointermove", e => { if (e.pointerType === "mouse") pointer(e); });
-    chartRoot.addEventListener("click", pointer);
-    input.addEventListener("input", () => select(Number(input.value)));
-    select(opts.selected ?? Math.max(0, n - 2));
-    body.append(chartRoot, labels); grid.append(axis, body);
-    const key = legend(opts.threshold ? [...series, {name: opts.threshold + " TPS threshold", tone: "threshold"}] : series);
-    chart.append(key, grid, pickerLabel, summary);
-    return chart;
+    selectArea.addEventListener("pointermove", e=>{
+        if (e.pointerType==="mouse" && !selectArea.matches(":focus-visible")) select(indexAt(e));
+    });
+    selectArea.addEventListener("pointerleave", ()=>select(pinned));
+    selectArea.addEventListener("click",e=>{
+        if (e.detail > 0) pinned = indexAt(e);
+        select(pinned,true);
+    });
+    selectArea.addEventListener("keydown",e=>{
+        const idx = {ArrowLeft:shown-1,ArrowRight:shown+1,Home:0,End:n-1,Escape:highlightDefault}[e.key];
+        if (idx===undefined) return;
+        e.preventDefault();
+        pinned=Math.max(0,Math.min(n-1,idx));
+        select(pinned,true);
+    });
+    select(highlightDefault);
+    canvas.append(chartRoot, selectArea); body.append(canvas, labels);
+    grid.append(axis, body);
+    footer.append(detail, footnote);
+    figure.append(meta, grid, help, footer);
+    return figure;
 }
 function selector(label, options, key, change) {
     const group = el("div", "period-options metric-options");
@@ -174,7 +235,6 @@ function heatmap(data) {
         b.setAttribute("aria-pressed", "false");
         b.setAttribute("aria-label", range(d) + ": " + (v == null ? "no coverage" : full(v) + " average starts"));
         b.addEventListener("click", () => select(d, b));
-        b.addEventListener("pointerenter", e => { if (e.pointerType === "mouse" && !grid.contains(document.activeElement)) select(d, b); });
         b.addEventListener("keydown", e => {
             const shift = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -6, ArrowDown: 6}[e.key];
             if (!shift) return;
@@ -188,7 +248,7 @@ function heatmap(data) {
     foot.append(el("span", null, "Fewer starts"));
     for (const level of [0,1,2,3,4]) { const swatch = el("i", "heat-slot"); swatch.dataset.level = level; foot.append(swatch); }
     foot.append(el("span", null, "More starts"));
-    c.append(grid, foot, summary); return c;
+    c.append(grid, foot, summary, el("p", "trend-note", "Select a time block to see its recorded starts.")); return c;
 }
 function breakdown(title, sub, rows, format = full) {
     const c = card(title, sub), total = rows.reduce((n, [,v]) => n + (v || 0), 0);
@@ -201,9 +261,11 @@ function breakdown(title, sub, rows, format = full) {
     }
     c.append(ul); return c;
 }
-function table(headers, rows) {
+function table(title, headers, rows) {
     const detail = el("details", "report-details"), wrap = el("div", "data-scroll"), t = el("table");
     detail.append(el("summary", null, "View daily data"));
+    wrap.tabIndex=0; wrap.setAttribute("role","region"); wrap.setAttribute("aria-label",title+" data table");
+    t.createCaption().textContent=title+" by UTC date";
     const head = t.createTHead().insertRow();
     for (const h of headers) { const th = el("th", null, h); th.scope = "col"; head.append(th); }
     const body = t.createTBody();
@@ -215,7 +277,9 @@ function table(headers, rows) {
             line.append(cell);
         });
     }
-    wrap.append(t); detail.append(wrap); return detail;
+    wrap.append(t);
+    detail.append(el("p","table-hint","— means no data. Scroll the table to see more columns."),wrap);
+    return detail;
 }
 const visit = (daily, key) => daily.map(d => d.covered ? d.visits[key] : null);
 const perf = (daily, key) => daily.map(d => d.performance?.[key] ?? null);
@@ -223,12 +287,13 @@ const series = (name, tone, values) => ({name, tone, values});
 
 function activity(root, r) {
     const {daily, totals: t, comparison: c} = r, prior = c.prior;
+    const history = daily.slice(0,-1).some(d=>d.covered);
     const compare = (a, b, fmt = full) => delta(a, b, fmt, c.hasEarlierHistory);
     root.append(kpis([
-        ["Active players", full(t.uniquePlayers), compare(t.uniquePlayers, prior.uniquePlayers)],
-        ["First-time players", full(t.firstTime), compare(t.firstTime, prior.firstTime)],
-        ["Completed sessions", full(t.sessions), compare(t.sessions, prior.sessions)],
-        ["Playtime", duration(t.playMs), compare(t.playMs, prior.playMs, duration)]
+        ["Active players", history ? full(t.uniquePlayers) : "—", compare(t.uniquePlayers, prior.uniquePlayers)],
+        ["First-time players", history ? full(t.firstTime) : "—", compare(t.firstTime, prior.firstTime)],
+        ["Completed sessions", history ? full(t.sessions) : "—", compare(t.sessions, prior.sessions)],
+        ["Playtime", history ? duration(t.playMs) : "—", compare(t.playMs, prior.playMs, duration)]
     ]));
     const main = card("How is player activity changing?", "Daily totals from completed sessions. A player can appear on more than one day.");
     main.append(selector("Activity measure", [["players","Players"],["time","Playtime"]], activityMetric, value => {
@@ -244,14 +309,21 @@ function activity(root, r) {
     ];
     const max = Math.max(...visit(daily, activityMetric === "players" ? "players" : "playMs").filter(Number.isFinite), 0);
     main.append(plot(daily, values, {bars: true, max: activityMetric === "players" ? Math.max(2, Math.ceil(max / 2) * 2) : Math.max(3_600_000, Math.ceil(max / 3_600_000) * 3_600_000),
-        format: activityMetric === "players" ? full : duration}));
+        format: activityMetric === "players" ? full : duration,
+        detailFormat: activityMetric === "players" ? full : detailDuration,
+        unit: activityMetric === "players" ? "Players" : "Playtime",
+        noHistory: "Plan has no recorded activity history for these dates.",
+        noDay: "No Plan history for this date."}));
+    main.append(table("Player activity",["Date","Players","First-time","Returning","Unknown","Sessions","Playtime","Active play","AFK"],daily.map(d => [
+        dayLabel(d,r),...(!d.covered ? Array(8).fill("—") : [full(d.visits.players),full(d.visits.firstTime),
+            full(d.visits.returning),full(d.visits.unknown),full(d.visits.sessions),detailDuration(d.visits.playMs),
+            detailDuration(d.visits.playMs-d.visits.afkMs),detailDuration(d.visits.afkMs)])
+    ])));
     const secondary = el("div", "report-grid");
     secondary.append(heatmap(r.heatmap), breakdown("Who played?", "Distinct people across this period; not the sum of daily counts.",
         [["First-time",t.firstTime],["Returning",t.returning],...(t.unknown ? [["Registration unknown",t.unknown]] : [])]));
     root.append(main, secondary);
-    return table(["Date","Players","First-time","Returning","Sessions","Playtime"], daily.map(d => [
-        dayLabel(d, r), ...(!d.covered ? Array(5).fill("—") : [full(d.visits.players),full(d.visits.firstTime),full(d.visits.returning),full(d.visits.sessions),duration(d.visits.playMs)])
-    ]));
+
 }
 function engagement(root, r) {
     const {totals: t, retention, priorRetention, comparison: c, modes, daily} = r;
@@ -275,9 +347,10 @@ function engagement(root, r) {
     grid.append(cohort, breakdown("What game modes get played?", "Time in game modes that Plan recorded, not the full session total.",
         [["Survival",modes.survival],["Creative",modes.creative],["Adventure",modes.adventure],["Spectator",modes.spectator]],duration));
     root.append(grid);
-    return table(["Date","Sessions","Active","AFK","Mob kills","Deaths"], daily.map(d => [
-        dayLabel(d,r),...(!d.covered ? Array(5).fill("—") : [full(d.visits.sessions),duration(d.visits.playMs-d.visits.afkMs),duration(d.visits.afkMs),full(d.visits.kills),full(d.visits.deaths)])
-    ]));
+    root.append(table("Engagement",["Date","Sessions","Active","AFK","Mob kills","Deaths"], daily.map(d => [
+        dayLabel(d,r),...(!d.covered ? Array(5).fill("—") : [full(d.visits.sessions),detailDuration(d.visits.playMs-d.visits.afkMs),
+            detailDuration(d.visits.afkMs),full(d.visits.kills),full(d.visits.deaths)])
+    ])));
 }
 function performance(root, r) {
     const {daily,totals:t} = r;
@@ -295,27 +368,32 @@ function performance(root, r) {
     if (performanceMetric === "tps") {
         const worst = daily.slice(0,-1).reduce((best,d,i) => (d.performance?.lowestTps ?? Infinity) < (daily[best]?.performance?.lowestTps ?? 18) ? i : best, -1);
         main.append(plot(daily,[series("Daily mean","primary",perf(daily,"tps")),series("Daily low","secondary",perf(daily,"lowestTps"))],
-            {max:20,threshold:18,selected:worst < 0 ? undefined : worst,inspect:d => {
+            {max:20,threshold:18,selected:worst < 0 ? undefined : worst,unit:"TPS",
+             noHistory:"Plan has no valid TPS samples for these dates.",noDay:"No valid TPS samples for this date.",inspect:d => {
                 const v=d.performance;
-                return v?.measuredTps ? full(v.tps)+" average · "+full(v.lowestTps)+" lowest · "+full(v.lowTps)+"/"+full(v.measuredTps)+" below 18"
+                return v?.measuredTps ? decimal(v.tps)+" average · "+decimal(v.lowestTps)+" lowest · "+full(v.lowTps)+"/"+full(v.measuredTps)+" below 18"
                     : "No TPS samples for this day.";
             }}));
     } else {
-        const [key,name,fmt,max] = {
-            load:["peakOnline","Daily peak players",full,undefined],cpu:["cpu","Daily mean CPU",cpu,100],memory:["ramMiB","Daily mean RAM",memory,undefined]
+        const [key,name,unit,fmt,max,detail] = {
+            load:["peakOnline","Daily peak players","Players online",full,undefined,full],
+            cpu:["cpu","Daily mean CPU","CPU",cpu,100,x=>decimal(x)+"%"],
+            memory:["ramMiB","Daily mean RAM","Memory",memory,undefined,x=>decimal(x/1024)+" GiB"]
         }[performanceMetric];
-        main.append(plot(daily,[series(name,"primary",perf(daily,key))],{format:fmt,max,
-            inspect:d => d.performance?.[key] == null ? "No measurements for this day." : name+" "+fmt(d.performance[key])+" · "+full(d.performance.samples)+" records"}));
+        main.append(plot(daily,[series(name,"primary",perf(daily,key))],{format:fmt,max,unit,
+            noHistory:"Plan has no "+(key==="peakOnline"?"player counts":unit.toLowerCase()+" samples")+" for these dates.",noDay:"No measurement for this date.",
+            inspect:d => name+" "+detail(d.performance[key])}));
     }
     const insight = t.measuredTps === 0 ? "No measurable TPS in the selected complete days."
         : t.lowTps === 0 ? "No sub-18 TPS samples observed across " + coverage.replace(" sampled","") + ". Missing data is not proof of uptime."
             : t.daysLow + " day" + (t.daysLow === 1 ? "" : "s") + " with at least one sample below 18 TPS. "
                 + full(t.severeTps) + (t.severeTps === 1 ? " sample fell below 10." : " samples fell below 10.") + " Use the TPS chart or daily data to locate the dips.";
-    main.append(el("p","chart-insight",insight));root.append(main);
-    return table(["Date","TPS samples","Mean TPS","Lowest TPS","Below 18","CPU","RAM","Peak players"],daily.map(d => {
+    main.append(el("p","chart-insight",insight));
+    main.append(table("Server performance",["Date","TPS samples","Mean TPS","Lowest TPS","Below 18","CPU","RAM","Peak players"],daily.map(d => {
         const x=d.performance;
-        return [dayLabel(d,r),full(x?.measuredTps),full(x?.tps),full(x?.lowestTps),x?.measuredTps ? full(x.lowTps) : "—",cpu(x?.cpu),memory(x?.ramMiB),full(x?.peakOnline)];
-    }));
+        return [dayLabel(d,r),full(x?.measuredTps),decimal(x?.tps),decimal(x?.lowestTps),x?.measuredTps ? full(x.lowTps) : "—",cpu(x?.cpu),memory(x?.ramMiB),full(x?.peakOnline)];
+    })));
+    root.append(main);
 }
 const dayLabel = (day,r) => utc(day.date)+(day.date===r.today?" (partial today)":"");
 
@@ -332,7 +410,7 @@ function showReport(focusView, focusMetric) {
     id("reportDates").textContent=utc(payload.start)+" – "+utc(payload.today-DAY)+" UTC · "+days+" complete days";
     id("reportFresh").textContent=view==="performance" ? "Today shown separately"
         : "vs "+utc(payload.comparison.start)+" – "+utc(payload.comparison.end-DAY);
-    root.append((view==="activity"?activity:view==="engagement"?engagement:performance)(root,payload));
+    (view==="activity"?activity:view==="engagement"?engagement:performance)(root,payload);
     const notes=el("details","report-details");
     notes.append(el("summary", null, "How these numbers are calculated"), el("p",null,
         "Counters compare the last "+days+" complete UTC days with the previous "+days+". Today is available as a partial datapoint only, not included in period totals. "
